@@ -58,11 +58,12 @@ jobs:
           call "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Auxiliary\\Build\\vcvars64.bat"
           set >> %GITHUB_ENV%
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.3.1
+        uses: pypa/cibuildwheel@v4.3.4
       - name: install Python
         uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
+          check-latest: true
       - name: Install built wheel in a custom directory
         run: |
           KHIOPS_INSTALL_DIR="${{ runner.temp }}/khiops-env"
@@ -96,12 +97,12 @@ jobs:
         run: |
           mv packaging/pip/pyproject-kni.toml pyproject.toml
       - name: Build kni wheels
-        uses: pypa/cibuildwheel@v4.3.1
+        uses: pypa/cibuildwheel@v4.3.4
       - name: Move pyproject-knitransfer file to the root of the repository
         run: |
           mv packaging/pip/pyproject-knitransfer.toml pyproject.toml
       - name: Build knitransfer wheels
-        uses: pypa/cibuildwheel@v4.3.1
+        uses: pypa/cibuildwheel@v4.3.4
       - uses: actions/upload-artifact@v7.0.2
         if: runner.os != 'Windows'
         with:
@@ -131,6 +132,7 @@ jobs:
         uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.14'
+          check-latest: true
       - name: Install wheel package
         if: env.SIGN_WINDOWS_WHEELS == 'true'
         run: python -m pip install wheel
@@ -272,6 +274,7 @@ jobs:
         uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+          check-latest: true
       - name: Install khiops-kni wheel
         run: |
           # --only-deps requires pip>=26.2
