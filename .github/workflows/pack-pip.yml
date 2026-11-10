@@ -267,7 +267,7 @@ jobs:
           - windows-2025
           - macos-15-intel
           - macos-15
-        python-version: ['3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2
