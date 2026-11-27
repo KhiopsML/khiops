@@ -26,12 +26,28 @@ def get_process_number(file_name):
     """Count number of process, based on existing file with slave extensions"""
 
     process_number = 0
-    for process_id in range(100):
-        process_file_name = build_process_filename(file_name, process_id)
+    while True:
+        process_file_name = build_process_filename(file_name, process_number)
         if not os.path.isfile(process_file_name):
             break
         process_number += 1
     return process_number
+
+
+def add_memory_log_argument(parser):
+    """Add the master memory log file argument to a command-line parser."""
+    parser.add_argument(
+        "memory_log",
+        help="master memory log file; numbered process logs must be alongside it",
+    )
+
+
+def parse_memory_log_args(parser):
+    """Parse arguments and reject a missing master memory log."""
+    args = parser.parse_args()
+    if not os.path.isfile(args.memory_log):
+        parser.error("memory log file does not exist: " + args.memory_log)
+    return args
 
 
 class ColorGenerator:
