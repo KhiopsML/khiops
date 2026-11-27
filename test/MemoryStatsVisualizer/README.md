@@ -55,6 +55,23 @@ produce synthetic visualization and summaries of the logs:
 
 See sample.py for an example of the use of each python script.
 
+The scripts can also be run directly. Install the dependencies in a Python environment:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Pass the master log file; numbered process logs must be in the same directory:
+
+```bash
+python memory_stats_visualizer.py /path/to/KhiopsMemoryStats.log
+python memory_stats_visualizer.py /path/to/KhiopsMemoryStats.log --view Memory --save-as-html
+python collect_stats_per_task.py /path/to/KhiopsMemoryStats.log
+python collect_stat_io.py /path/to/KhiopsMemoryStats.log
+```
+
+Use `--help` for the available visualization views and options.
+
 This is an interactive display tool:
 - widgets are available in the top right-hand corner, for example to zoom in on a sub-section of the display
 - the legend on the right can be used to select what needs to be viewed and the statistics to be displayed

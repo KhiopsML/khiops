@@ -14,6 +14,7 @@
 #  https://plotly.com/python/reference/
 #  https://plotly.com/python/text-and-annotations/
 
+import argparse
 import random
 import os
 import re
@@ -752,3 +753,21 @@ def memory_stats_visualizer(
         fig.write_html(html_file_name, auto_open=True)
     else:
         fig.show()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Visualize Khiops memory statistics.")
+    utils.add_memory_log_argument(parser)
+    parser.add_argument(
+        "--view",
+        choices=list(view_curves)
+        + [name for name in memory_stats_column_names if name not in ("Time", "Label")],
+        default="Memory",
+        help="curve view or memory log column (default: Memory)",
+    )
+    parser.add_argument("--title", help="figure title")
+    parser.add_argument(
+        "--save-as-html", action="store_true", help="save HTML alongside the log"
+    )
+    args = utils.parse_memory_log_args(parser)
+    memory_stats_visualizer(args.memory_log, args.view, args.title, args.save_as_html)

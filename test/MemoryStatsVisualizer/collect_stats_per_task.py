@@ -2,6 +2,7 @@
 # This software is distributed under the BSD 3-Clause-clear License, the text of which is available
 # at https://spdx.org/licenses/BSD-3-Clause-Clear.html or see the "LICENSE" file for more details.
 
+import argparse
 import os
 import re
 import pandas as pd
@@ -382,3 +383,12 @@ def collect_stats_by_task(file_name):
             # print(line)
             file_stats.write(file_line + "\n")
     file_stats.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Summarize memory statistics per task."
+    )
+    utils.add_memory_log_argument(parser)
+    args = utils.parse_memory_log_args(parser)
+    collect_stats_by_task(args.memory_log)

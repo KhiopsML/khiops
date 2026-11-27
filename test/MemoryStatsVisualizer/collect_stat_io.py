@@ -2,6 +2,7 @@
 # This software is distributed under the BSD 3-Clause-clear License, the text of which is available
 # at https://spdx.org/licenses/BSD-3-Clause-Clear.html or see the "LICENSE" file for more details.
 
+import argparse
 import os
 import re
 import pandas as pd
@@ -168,7 +169,7 @@ def compute_aggregates(file_name):
         return df_stats, df_groupby_method, df_groupby_driver, df_groupby_rank
 
 
-def compute_and_write_aggregates(memory_log_file_name):
+def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
     """Load data from files and write results in Excel files
     ----------
 
@@ -184,6 +185,8 @@ def compute_and_write_aggregates(memory_log_file_name):
     memory_log_file_name: str
         The name of the input memory stat log file, without suffix for the master process and
         with a suffix '_<processId>' per slave process
+    raise_errors: bool
+        Propagate collection errors instead of printing them.
 
     """
 
@@ -193,6 +196,8 @@ def compute_and_write_aggregates(memory_log_file_name):
             compute_aggregates(memory_log_file_name)
         )
     except Exception as error:
+        if raise_errors:
+            raise
         print("Error in IO analysis of log file " + memory_log_file_name + ":", error)
         return
 
@@ -210,3 +215,10 @@ def compute_and_write_aggregates(memory_log_file_name):
         df_groupby_method.to_excel(writer, sheet_name="group_by_method")
         df_groupby_driver.to_excel(writer, sheet_name="group_by_driver")
         df_groupby_rank.to_excel(writer, sheet_name="group_by_rank")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Summarize Khiops I/O statistics.")
+    utils.add_memory_log_argument(parser)
+    args = utils.parse_memory_log_args(parser)
+    compute_and_write_aggregates(args.memory_log, raise_errors=True)
