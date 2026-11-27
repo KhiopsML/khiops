@@ -9,6 +9,13 @@
 #include "PLMPIFileServerSlave.h"
 #include "PLMPISlaveLauncher.h"
 
+// Sur macOS, on declare MPI_Init_thread comme symbole faible : le lien peut
+// reussir meme si la bibliotheque MPI ne fournit pas ce symbole. Son adresse
+// peut alors etre verifiee a l'execution avant tout appel.
+#ifdef __APPLE__
+#pragma weak MPI_Init_thread
+#endif
+
 MPI_Comm PLMPITaskDriver::commTask = MPI_COMM_NULL;
 MPI_Comm PLMPITaskDriver::commProcesses = MPI_COMM_NULL;
 boolean PLMPITaskDriver::bIsInitialized = false;
@@ -30,6 +37,17 @@ void PLMPITaskDriver::Initialize()
 	require(not bIsFinalized);
 	if (not bIsInitialized)
 	{
+#ifdef __APPLE__
+		// Sur macOS, MPI est liee avec une dependance faible, optionnelle au chargement. Khiops peut ainsi demarrer
+		// sans la bibliotheque MPI. Avant d'initialiser le driver, on verifie que MPI_Init_thread est disponible pour
+		// avoir une erreur explicite si MPI n'est pas present. Avec #pragma weak, l'adresse de ce symbole est nulle
+		// si il est indisponible.
+		// Dans les cas normaux ce driver n'est pas initialise si MPI n'est pas disponible (Cf variable d'environnement
+		// _KHIOPS_SERIAL_NO_MPI)
+		if (&MPI_Init_thread == NULL)
+			Global::AddFatalError("MPI", "", "MPI library is not available");
+#endif
+
 		// Remplace MPI_Init : Initialisation sans thread safe, peut-etre que MPI est plus efficace
 		nError = MPI_Init_thread(NULL, NULL, MPI_THREAD_SINGLE, &nThreadProvided);
 		if (nError != MPI_SUCCESS)
