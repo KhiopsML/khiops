@@ -112,45 +112,34 @@ if [[ "$IS_MACOS_APP" == "true" ]]; then
         [[ "$_MPI_VERSION" != *"@MPI_FULL_NAME@"* ]]; then
         NO_MPI=true
         KHIOPS_MPI_ERROR="@MPI_FULL_NAME@ not found: Khiops is running in serial mode. Install it with brew to enable parallel computation."
+    else
+        _MPIEXEC="$_BREW_MPIEXEC"
+        KHIOPS_MPI_ERROR=""
+    fi
+else
+    # Most of the time the mpiexec executable is in the same directory as the MODL
+    # executable; this applies to:
+    # - Debian and Ubuntu native installations
+    # - installations in pip, Conda and Conda-based environments
+    _MPIEXEC=@MODL_PATH@mpiexec
+    if command -v $_MPIEXEC &>/dev/null; then
+        KHIOPS_MPI_ERROR=""
+    # Fallback for Rocky Linux, where native OpenMPI is in a different directory
+    elif command -v mpiexec &>/dev/null; then
+        KHIOPS_MPI_ERROR=""
+        _MPIEXEC=$(readlink -f "$(type -P mpiexec)")
+    else
+        KHIOPS_MPI_ERROR="We didn't find mpiexec in the expected paths. Parallel computation is unavailable: Khiops is launched in serial"
     fi
 fi
 
-# Set up Khiops paths and MPI command based on the environment
-if [[ "$NO_MPI" == "true" && "$IS_MACOS_APP" == "true" ]]; then
-    KHIOPS_PATH=@MODL_PATH@MODL
-    KHIOPS_COCLUSTERING_PATH=@MODL_PATH@MODL_Coclustering
+KHIOPS_PATH=@MODL_PATH@@MODL_NAME@
+KHIOPS_COCLUSTERING_PATH=@MODL_PATH@@MODL_COCLUSTERING_NAME@
+
+# Set the KHIOPS_MPI_HOME variable if HOME is not already set. This is required by OpenMPI >= 5.
+if [[ "$NO_MPI" == "true" ]]; then
     KHIOPS_MPI_HOME=""
-    KHIOPS_MPI_COMMAND=""
 else
-    KHIOPS_PATH=@MODL_PATH@@MODL_NAME@
-    KHIOPS_COCLUSTERING_PATH=@MODL_PATH@@MODL_COCLUSTERING_NAME@
-
-    if [[ "$IS_MACOS_APP" == "true" ]]; then
-        _MPIEXEC="$_BREW_MPIEXEC"
-        KHIOPS_MPI_ERROR=""
-    else
-        # Most of the time the mpiexec executable is in the same directory as the MODL
-        # executable; this applies to:
-        # - Debian and Ubuntu native installations
-        # - installations in pip, Conda and Conda-based environments
-        _MPIEXEC=@MODL_PATH@mpiexec
-        if command -v $_MPIEXEC &>/dev/null; then
-            KHIOPS_MPI_ERROR=""
-        # Fallback for Rocky Linux, where native OpenMPI is in a different directory
-        elif command -v mpiexec &>/dev/null; then
-            KHIOPS_MPI_ERROR=""
-            _MPIEXEC=$(readlink -f "$(type -P mpiexec)")
-        else
-            KHIOPS_MPI_ERROR="We didn't find mpiexec in the expected paths. Parallel computation is unavailable: Khiops is launched in serial"
-        fi
-    fi
-
-    # Set the KHIOPS_MPI_HOME variable if HOME is not already set
-    # KHIOPS_MPI_HOME is set to the temporary directory of the current user or to
-    # /tmp if not defined
-    # If HOME is not defined, then it must be set to $KHIOPS_MPI_HOME
-    # This is required by OpenMPI >= 5; see
-    # https://github.com/open-mpi/ompi/issues/10732
     if [[ -z $HOME ]]; then
         KHIOPS_MPI_HOME=${TMPDIR:-${TEMP:-${TMP:-/tmp}}}
     fi
@@ -162,15 +151,13 @@ else
             KHIOPS_MPI_COMMAND="$KHIOPS_MPI_COMMAND @MPIEXEC_NUMPROC_FLAG@ $KHIOPS_PROC_NUMBER"
         fi
 
-        # without more than 2 procs, we use the serial khiops
+        # Without more than 2 procs, use Khiops in serial mode.
         if [[ -n $KHIOPS_PROC_NUMBER && $KHIOPS_PROC_NUMBER -le 2 ]]; then
             KHIOPS_MPI_COMMAND=""
         fi
     fi
-    unset _MPIEXEC
-    unset _MPI_EXTRA_FLAGS
 fi
-unset _BREW_MPIEXEC _BREW_PREFIX _MPI_VERSION
+unset _MPIEXEC _MPI_EXTRA_FLAGS _BREW_MPIEXEC _BREW_PREFIX _MPI_VERSION
 
 if [[ -z "$KHIOPS_MPI_COMMAND" ]]; then
     export _KHIOPS_SERIAL_NO_MPI=true

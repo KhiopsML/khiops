@@ -173,6 +173,24 @@ jobs:
           config: release
           binary-path: ${{ env.BIN_DIR }}
           testing-context-description: ${{ matrix.runner }}-${{ matrix.arch }}
+      - name: Test serial fallback without Open MPI
+        run: |
+          brew uninstall --ignore-dependencies open-mpi
+          if [[ -x /opt/homebrew/bin/mpiexec || -x /usr/local/bin/mpiexec ]]; then
+            echo "::error::Open MPI is still available after uninstall"
+            exit 1
+          fi
+          ENV_OUTPUT="$("$BIN_DIR/khiops_env" --env)"
+          printf '%s\n' "$ENV_OUTPUT"
+          # Check that the environment variables indicate serial fallback without MPI
+          grep -Fqx 'KHIOPS_MPI_COMMAND ' <<< "$ENV_OUTPUT"
+          # Check that the serial no MPI flag is set
+          grep -Fqx '_KHIOPS_SERIAL_NO_MPI true' <<< "$ENV_OUTPUT"
+          # Extract the KHIOPS_PATH from the environment output and test that it points to an executable
+          KHIOPS_PATH="$(sed -n 's/^KHIOPS_PATH //p' <<< "$ENV_OUTPUT")"
+          test -x "$KHIOPS_PATH"
+          "$BIN_DIR/khiops" -s
+          "$BIN_DIR/khiops_coclustering" -s
       - name: Detach DMG
         if: always()
         run: |-

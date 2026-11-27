@@ -7,8 +7,8 @@ the host architecture:
 - `Khiops Coclustering.app`
 - `Khiops-<version>.dmg`
 
-The script bypasses CPack because the application bundle contains both serial and MPI
-executables and selects the variant at runtime.
+The script bypasses CPack to assemble the application bundles and DMG directly. Each
+bundle contains one MPI-enabled binary per tool, linked weakly against Open MPI.
 
 ## Requirements
 
@@ -69,13 +69,12 @@ bash packaging/macos/build-app.sh /path/to/jre 14.0 macos-clang-debug
 
 The script performs these steps:
 
-1. Builds the serial variant with `MPI=OFF` and builds `khiops.jar` and `norm.jar`.
-2. Builds the MPI variant with `MPI=ON`.
-3. Configures the app-specific scripts and metadata through `packaging/install.cmake`.
-4. Installs the serial and MPI artifacts into the common staging directory with the
-  `KHIOPS_MACOS_APP` CMake component.
-5. Signs the embedded binaries and bundles.
-6. Creates a compressed DMG with `hdiutil`.
+1. Builds the MPI-enabled binaries and Java JARs in one CMake configuration.
+2. Configures the app-specific scripts and metadata through `packaging/install.cmake`.
+3. Installs the binaries and shared resources with the `KHIOPS_MACOS_APP` CMake
+   component.
+4. Signs the embedded binaries and bundles.
+5. Creates a compressed DMG with `hdiutil`.
 
 The script builds for the architecture of the host machine. The CI workflow runs the
 script separately for the `arm64` and `x86_64` architectures and publishes the two
@@ -83,28 +82,25 @@ resulting DMGs independently.
 
 ## MPI Runtime Selection
 
-The app contains these four executables:
+The app contains one executable per tool:
 
-- `MODL`
-- `MODL_Coclustering`
 - `MODL_openmpi`
 - `MODL_Coclustering_openmpi`
 
 `khiops_env` searches for Homebrew Open MPI in `/opt/homebrew` on Apple Silicon and
-`/usr/local` on Intel.
-When Open MPI is available, the MPI executables are selected. Otherwise, the app
-falls back to the serial executables and reports that parallel computation is
-unavailable.
+`/usr/local` on Intel. When Open MPI is available, it launches the binary through
+`mpiexec`. Otherwise, it runs the same binary in serial mode and reports that
+parallel computation is unavailable.
 
-Open MPI is therefore needed to compile the MPI variant, but it does not need to be
-available on the target machine for the application to start in serial mode.
+Open MPI is needed at build time, but it does not need to be available on the target
+machine for the application to run in serial mode.
 
 ## Generated Files
 
-The MPI build generates temporary app files under:
+The build generates temporary app files under:
 
 ```text
-build/macos-app-mpi/tmp/macos-app/
+build/macos-app/tmp/macos-app/
 ```
 
 The staging directory contains the final bundles:
@@ -127,10 +123,8 @@ build/macos-app-stage/
 The DMG is written to `build/Khiops-<version>.dmg`. In CI, the DMG is published as an
 architecture-specific artifact.
 
-The install component is run once for each CMake configuration. The serial
-configuration installs the shared resources (JARs, JRE, and licenses), while the
-MPI configuration installs the MPI executables, generated launchers, and bundle
-metadata. Both configurations target the same staging directory.
+The install component stages the binaries, JARs, JRE, licenses, generated launchers,
+and bundle metadata into the application bundles.
 
 ## Signing and Notarization
 

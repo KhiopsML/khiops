@@ -84,12 +84,14 @@ if(KHIOPS_MACOS_APP)
   if(NOT IS_DIRECTORY "${KHIOPS_MACOS_JRE_DIR}/legal" OR NOT EXISTS "${KHIOPS_MACOS_JRE_DIR}/lib/server/libjvm.dylib")
     message(FATAL_ERROR "KHIOPS_MACOS_JRE_DIR is missing legal/ or lib/server/libjvm.dylib")
   endif()
-  if(NOT MPI AND NOT BUILD_JARS)
-    message(FATAL_ERROR "BUILD_JARS must be enabled for the serial macOS app build")
+  if(NOT MPI)
+    message(FATAL_ERROR "MPI must be enabled for the macOS app build")
+  endif()
+  if(NOT BUILD_JARS)
+    message(FATAL_ERROR "BUILD_JARS must be enabled for the macOS app build")
   endif()
 
-  # All bundle files share one component. MACOS_APP_BUNDLE_DIRS is the list of bundle roots used by both the serial and
-  # MPI configuration installs.
+  # All bundle files share one component. MACOS_APP_BUNDLE_DIRS is the list of bundle roots.
   set(MACOS_APP_INSTALL_COMPONENT KHIOPS_MACOS_APP)
   set(MACOS_APP_BUNDLE_DIRS "Khiops.app;Khiops Coclustering.app")
   foreach(MACOS_APP_BUNDLE_DIR IN LISTS MACOS_APP_BUNDLE_DIRS)
@@ -106,58 +108,53 @@ if(KHIOPS_MACOS_APP)
     DESTINATION "Khiops Coclustering.app/Contents/Resources"
     COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
 
-  if(NOT MPI)
-    foreach(MACOS_APP_BUNDLE_DIR IN LISTS MACOS_APP_BUNDLE_DIRS)
-      install(
-        DIRECTORY "${KHIOPS_MACOS_JRE_DIR}/"
-        DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jre"
-        COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-      install(
-        FILES ${PROJECT_SOURCE_DIR}/LICENSE
-        DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/doc/licenses"
-        COMPONENT ${MACOS_APP_INSTALL_COMPONENT}
-        RENAME Khiops-LICENSE.txt)
-      install_jar(
-        khiops_jar
-        DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jars"
-        COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-      install_jar(
-        norm_jar
-        DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jars"
-        COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    endforeach()
-  else()
-    foreach(MACOS_APP_BUNDLE_DIR IN LISTS MACOS_APP_BUNDLE_DIRS)
-      install(
-        PROGRAMS ${MACOS_APP_BIN_DIR}/khiops ${MACOS_APP_BIN_DIR}/khiops_coclustering ${MACOS_APP_BIN_DIR}/khiops_env
-        DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/bin"
-        COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    endforeach()
-
+  foreach(MACOS_APP_BUNDLE_DIR IN LISTS MACOS_APP_BUNDLE_DIRS)
     install(
-      PROGRAMS ${MACOS_APP_KHIOPS_DIR}/Contents/MacOS/khiops
-      DESTINATION "Khiops.app/Contents/MacOS"
-      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    install(
-      PROGRAMS ${MACOS_APP_COCLUSTERING_DIR}/Contents/MacOS/khiops_coclustering
-      DESTINATION "Khiops Coclustering.app/Contents/MacOS"
-      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    install(
-      FILES ${MACOS_APP_KHIOPS_DIR}/Contents/Info.plist
-      DESTINATION "Khiops.app/Contents"
-      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    install(
-      FILES ${MACOS_APP_COCLUSTERING_DIR}/Contents/Info.plist
-      DESTINATION "Khiops Coclustering.app/Contents"
-      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
-    install(
-      FILES ${MACOS_APP_TMP_DIR}/LICENSES/README.txt
-      DESTINATION LICENSES
+      DIRECTORY "${KHIOPS_MACOS_JRE_DIR}/"
+      DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jre"
       COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
     install(
       FILES ${PROJECT_SOURCE_DIR}/LICENSE
-      DESTINATION LICENSES
+      DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/doc/licenses"
       COMPONENT ${MACOS_APP_INSTALL_COMPONENT}
       RENAME Khiops-LICENSE.txt)
-  endif()
+    install_jar(
+      khiops_jar
+      DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jars"
+      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+    install_jar(
+      norm_jar
+      DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/jars"
+      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+    install(
+      PROGRAMS ${MACOS_APP_BIN_DIR}/khiops ${MACOS_APP_BIN_DIR}/khiops_coclustering ${MACOS_APP_BIN_DIR}/khiops_env
+      DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/bin"
+      COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  endforeach()
+
+  install(
+    PROGRAMS ${MACOS_APP_KHIOPS_DIR}/Contents/MacOS/khiops
+    DESTINATION "Khiops.app/Contents/MacOS"
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  install(
+    PROGRAMS ${MACOS_APP_COCLUSTERING_DIR}/Contents/MacOS/khiops_coclustering
+    DESTINATION "Khiops Coclustering.app/Contents/MacOS"
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  install(
+    FILES ${MACOS_APP_KHIOPS_DIR}/Contents/Info.plist
+    DESTINATION "Khiops.app/Contents"
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  install(
+    FILES ${MACOS_APP_COCLUSTERING_DIR}/Contents/Info.plist
+    DESTINATION "Khiops Coclustering.app/Contents"
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  install(
+    FILES ${MACOS_APP_TMP_DIR}/LICENSES/README.txt
+    DESTINATION LICENSES
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+  install(
+    FILES ${PROJECT_SOURCE_DIR}/LICENSE
+    DESTINATION LICENSES
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT}
+    RENAME Khiops-LICENSE.txt)
 endif()

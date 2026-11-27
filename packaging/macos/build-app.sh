@@ -3,15 +3,8 @@ set -euo pipefail
 
 # Build a self-contained Khiops.app + Khiops.dmg for macOS (bypass CPack).
 #
-# Two full CMake configurations are required because MPI is a compile-time choice
-# (MODL/MODL_Coclustering are linked against OpenMPI when MPI=ON):
-#   - "mpi" build:    MPI=ON  -> produces MODL_openmpi, MODL_Coclustering_openmpi
-#                      (linked against Homebrew's open-mpi, NOT vendored/signed by us)
-#   - "serial" build: MPI=OFF -> produces MODL, MODL_Coclustering (no external dependency)
-#
-# Khiops.app ships both binaries; khiops_env picks the MPI variant at runtime only if
-# Homebrew's open-mpi is installed, otherwise it falls back to the serial one and warns
-# the user via a macOS notification.
+# One CMake configuration builds MPI-enabled binaries linked weakly against Homebrew's
+# Open MPI. The same binaries run serially when Open MPI is unavailable.
 #
 # The launcher scripts themselves are NOT macOS-specific forks: install.cmake configures
 # the shared templates in packaging/linux/common/ (khiops.in, khiops_env/khiops_env.in)
@@ -28,8 +21,7 @@ PRESET="${3:-macos-clang-release}"
 
 # Minimum macOS system version for the app bundle, supplied by the caller.
 
-BUILD_SERIAL_DIR="$REPO_ROOT/build/macos-app-serial"
-BUILD_MPI_DIR="$REPO_ROOT/build/macos-app-mpi"
+BUILD_DIR="$REPO_ROOT/build/macos-app"
 STAGE_DIR="$REPO_ROOT/build/macos-app-stage"
 APP_DIR="$STAGE_DIR/Khiops.app"
 COCLUSTERING_APP_DIR="$STAGE_DIR/Khiops Coclustering.app"
@@ -37,22 +29,15 @@ COCLUSTERING_APP_DIR="$STAGE_DIR/Khiops Coclustering.app"
 KHIOPS_VERSION=$(sed -n 's/.*KHIOPS_VERSION KHIOPS_STR(\([^)]*\)).*/\1/p' \
     "$REPO_ROOT/src/Learning/KWUtils/KWKhiopsVersion.h" | head -n1)
 
-echo "==> Building serial variant (MPI=OFF)"
+echo "==> Building app binaries (MPI=ON, weak-linked against Homebrew Open MPI)"
 # --release 11 targets the vendored JRE's bytecode level regardless of which (newer) JDK
 # Homebrew provides at build time; without it, javac defaults to the host JDK's own
 # version and the vendored JRE fails with UnsupportedClassVersionError at runtime.
-cmake --preset "$PRESET" -B "$BUILD_SERIAL_DIR" -D MPI=OFF -D TESTING=OFF -D BUILD_JARS=ON \
+cmake --preset "$PRESET" -B "$BUILD_DIR" -D MPI=ON -D TESTING=OFF -D BUILD_JARS=ON \
     -D CMAKE_JAVA_COMPILE_FLAGS="--release;11" -D KHIOPS_MACOS_APP=ON \
     -D CMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MINIMUM_SYSTEM_VERSION" \
     -D KHIOPS_MACOS_JRE_DIR="$JRE_SRC_DIR"
-cmake --build "$BUILD_SERIAL_DIR" --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
-
-echo "==> Building MPI variant (MPI=ON, linked against Homebrew's open-mpi)"
-# Khiops JAR files have already been built in the sequential build
-cmake --preset "$PRESET" -B "$BUILD_MPI_DIR" -D MPI=ON -D TESTING=OFF -D BUILD_JARS=OFF -D KHIOPS_MACOS_APP=ON \
-    -D CMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MINIMUM_SYSTEM_VERSION" \
-    -D KHIOPS_MACOS_JRE_DIR="$JRE_SRC_DIR"
-cmake --build "$BUILD_MPI_DIR" --target MODL MODL_Coclustering --parallel
+cmake --build "$BUILD_DIR" --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
 
 echo "==> Assembling Khiops.app in $APP_DIR"
 # Retried: if a Finder window is open on $STAGE_DIR, Finder can recreate .DS_Store right
@@ -60,8 +45,7 @@ echo "==> Assembling Khiops.app in $APP_DIR"
 # empty". Close any Finder window on that path if this keeps failing after the retry.
 rm -rf "$STAGE_DIR" 2>/dev/null || rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
-cmake --install "$BUILD_SERIAL_DIR" --prefix "$STAGE_DIR" --component KHIOPS_MACOS_APP
-cmake --install "$BUILD_MPI_DIR" --prefix "$STAGE_DIR" --component KHIOPS_MACOS_APP
+cmake --install "$BUILD_DIR" --prefix "$STAGE_DIR" --component KHIOPS_MACOS_APP
 
 echo "==> Khiops.app staged at $APP_DIR"
 echo "==> Khiops Coclustering.app staged at $COCLUSTERING_APP_DIR"
@@ -74,8 +58,6 @@ echo "==> Khiops Coclustering.app staged at $COCLUSTERING_APP_DIR"
 # ad-hoc signing as the default for local builds and development.
 CODESIGN_IDENTITY="${KHIOPS_CODESIGN_IDENTITY:--}"
 EMBEDDED_BINARIES=(
-    MODL
-    MODL_Coclustering
     MODL_openmpi
     MODL_Coclustering_openmpi
 )
