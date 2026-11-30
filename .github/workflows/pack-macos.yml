@@ -13,8 +13,23 @@ defaults:
   run:
     shell: bash
 jobs:
+  visualization-release:
+    name: Select Visualization release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Get latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$(gh release view --repo KhiopsML/khiops-visualization-desktop --json tagName --jq .tagName)"
+          test -n "$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
   build-and-notarize:
     name: Build and notarize macOS DMG (${{ matrix.arch }})
+    needs: visualization-release
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -48,6 +63,36 @@ jobs:
             --no-header-files \
             --compress=2 \
             --output "$RUNNER_TEMP/khiops-jre"
+      - name: Download Visualization app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VIZ_RELEASE: ${{ needs.visualization-release.outputs.tag }}
+          VIZ_ARCH: ${{ matrix.arch }}
+        run: |
+          ASSETS="$(gh release view "$VIZ_RELEASE" --repo KhiopsML/khiops-visualization-desktop \
+            --json assets --jq '.assets[].name | select(endswith(".dmg"))')"
+          if [[ "$VIZ_ARCH" == arm64 ]]; then
+            ASSET="$(grep -E -- '-arm64[.]dmg$' <<< "$ASSETS")"
+          else
+            ASSET="$(grep -vE -- '-arm64[.]dmg$' <<< "$ASSETS")"
+          fi
+          test -n "$ASSET"
+          [[ "$ASSET" != *$'\n'* ]]
+          gh release download "$VIZ_RELEASE" --repo KhiopsML/khiops-visualization-desktop \
+            --pattern "$ASSET" --dir "$RUNNER_TEMP"
+          MOUNT_POINT="$RUNNER_TEMP/visualization-dmg"
+          APP="$RUNNER_TEMP/Khiops Visualization Desktop.app"
+          mkdir -p "$MOUNT_POINT"
+          # Mount the downloaded image read-only without opening a Finder window.
+          hdiutil attach "$RUNNER_TEMP/$ASSET" -readonly -nobrowse -mountpoint "$MOUNT_POINT"
+          # Detach the image when the step exits, including on failure.
+          trap 'hdiutil detach "$MOUNT_POINT"' EXIT
+          # Copy the bundle while preserving its permissions and framework symlinks.
+          ditto "$MOUNT_POINT/Khiops Visualization Desktop.app" "$APP"
+          # Verify the original bundle signature and its nested code.
+          codesign --verify --deep --strict "$APP"
+          # Ensure the executable matches the architecture of the Khiops DMG.
+          lipo -verify_arch "$VIZ_ARCH" "$APP/Contents/MacOS/Khiops Visualization Desktop"
       - name: Create temporary signing keychain
         env:
           MAC_CERTS: ${{ secrets.MAC_CERTS }}
@@ -56,6 +101,7 @@ jobs:
           KEYCHAIN_PATH="$RUNNER_TEMP/khiops-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           CERT_PATH="$RUNNER_TEMP/developer-id.p12"
+          # Decode the signing certificate into a temporary file for keychain import.
           printf '%s' "$MAC_CERTS" | base64 -D > "$CERT_PATH"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -81,7 +127,8 @@ jobs:
             -D MPI=ON -D TESTING=OFF -D BUILD_JARS=ON \
             -D CMAKE_JAVA_COMPILE_FLAGS="--release;11" -D KHIOPS_MACOS_APP=ON \
             -D CMAKE_OSX_DEPLOYMENT_TARGET="${{ matrix.minimum_macos_version }}" \
-            -D KHIOPS_MACOS_JRE_DIR="$RUNNER_TEMP/khiops-jre"
+            -D KHIOPS_MACOS_JRE_DIR="$RUNNER_TEMP/khiops-jre" \
+            -D KHIOPS_MACOS_VISUALIZATION_APP="$RUNNER_TEMP/Khiops Visualization Desktop.app"
           cmake --build build/macos-app --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
           cd build/macos-app
           cpack -G DragNDrop
@@ -127,6 +174,9 @@ jobs:
           # Verify the bundles and their nested code.
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Coclustering.app"
+          codesign --verify --deep --strict "$MOUNT_POINT/Khiops Visualization Desktop.app"
+          lipo -verify_arch "${{ matrix.arch }}" \
+            "$MOUNT_POINT/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop"
       - name: Upload notarized DMG
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -176,6 +226,10 @@ jobs:
           hdiutil attach "$DMG_PATH" -readonly -nobrowse -mountpoint "$MOUNT_POINT"
           ditto "$MOUNT_POINT/Khiops.app" "$INSTALL_DIR/Khiops.app"
           ditto "$MOUNT_POINT/Khiops Coclustering.app" "$INSTALL_DIR/Khiops Coclustering.app"
+          ditto "$MOUNT_POINT/Khiops Visualization Desktop.app" "$INSTALL_DIR/Khiops Visualization Desktop.app"
+          codesign --verify --deep --strict "$INSTALL_DIR/Khiops Visualization Desktop.app"
+          lipo -verify_arch "${{ matrix.arch }}" \
+            "$INSTALL_DIR/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop"
           BIN_DIR="$INSTALL_DIR/Khiops.app/Contents/Resources/bin"
           test -x "$BIN_DIR/khiops_env"
           echo "BIN_DIR=$BIN_DIR" >> "$GITHUB_ENV"

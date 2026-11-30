@@ -1,5 +1,5 @@
-# KHIOPS_MACOS_APP enables macOS app packaging. The companion KHIOPS_MACOS_JRE_DIR cache variable identifies the JRE
-# copied into each app.
+# KHIOPS_MACOS_APP enables macOS app packaging. KHIOPS_MACOS_JRE_DIR identifies the JRE copied into each Khiops app, and
+# KHIOPS_MACOS_VISUALIZATION_APP optionally identifies the signed Visualization bundle to include.
 if(NOT IS_MACOS)
   message(FATAL_ERROR "KHIOPS_MACOS_APP is only supported on macOS")
 endif()
@@ -88,10 +88,23 @@ endif()
 if(NOT BUILD_JARS)
   message(FATAL_ERROR "BUILD_JARS must be enabled for the macOS app build")
 endif()
+if("${KHIOPS_MACOS_VISUALIZATION_APP}" STREQUAL "")
+  message(WARNING "KHIOPS_MACOS_VISUALIZATION_APP is not set; the DMG will not include Visualization")
+elseif(NOT EXISTS "${KHIOPS_MACOS_VISUALIZATION_APP}/Contents/Info.plist")
+  message(FATAL_ERROR "KHIOPS_MACOS_VISUALIZATION_APP must point to the Visualization app bundle")
+endif()
 
 # All bundle files share one component. MACOS_APP_BUNDLE_DIRS is the list of bundle roots.
 set(MACOS_APP_INSTALL_COMPONENT KHIOPS_MACOS_APP)
 set(MACOS_APP_BUNDLE_DIRS "Khiops.app;Khiops Coclustering.app")
+if(NOT "${KHIOPS_MACOS_VISUALIZATION_APP}" STREQUAL "")
+  # Preserve the signed Visualization bundle's permissions and symlinks; the signing hook only signs the Khiops apps.
+  install(
+    DIRECTORY "${KHIOPS_MACOS_VISUALIZATION_APP}/"
+    DESTINATION "Khiops Visualization Desktop.app"
+    USE_SOURCE_PERMISSIONS
+    COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
+endif()
 foreach(MACOS_APP_BUNDLE_DIR IN LISTS MACOS_APP_BUNDLE_DIRS)
   install(TARGETS MODL MODL_Coclustering RUNTIME DESTINATION "${MACOS_APP_BUNDLE_DIR}/Contents/Resources/bin"
                                                  COMPONENT ${MACOS_APP_INSTALL_COMPONENT})
