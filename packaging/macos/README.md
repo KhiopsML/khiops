@@ -1,15 +1,15 @@
 # macOS Packaging
 
-The macOS packaging workflow builds two self-contained application bundles and a DMG
-for the host architecture:
+The macOS packaging workflow creates a DMG for the host architecture containing:
 
 - `Khiops.app`
 - `Khiops Coclustering.app`
-- `Khiops-<version>.dmg`
+- `Khiops Visualization Desktop.app`
 
-The workflow uses CPack's DragNDrop generator to assemble the application bundles and
-DMG. Each bundle contains one MPI-enabled binary per tool, linked weakly against
-Open MPI.
+The workflow downloads the latest Visualization release and uses CPack's
+DragNDrop generator to assemble all three bundles into the DMG. Each Khiops bundle
+contains one MPI-enabled binary per tool, linked weakly against Open MPI. The
+Visualization bundle keeps its original signature.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ must support Java 11.
 ## Building
 
 For local debugging, run these commands from the repository root, replacing the JRE
-path with an absolute path to the vendored runtime:
+path with an absolute path:
 
 ```bash
 cmake --preset macos-clang-release -B build/macos-app \
@@ -63,6 +63,12 @@ cmake --preset macos-clang-release -B build/macos-app \
 cmake --build build/macos-app --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
 (cd build/macos-app && cpack -G DragNDrop)
 ```
+
+To include Visualization, extract `Khiops Visualization Desktop.app` from the
+published DMG for the host architecture and add
+`-D KHIOPS_MACOS_VISUALIZATION_APP="/path/to/Khiops Visualization Desktop.app"`
+to the configure command. Without it, CMake warns and creates a DMG without
+Visualization. An invalid path causes a configuration error.
 
 Use `macos-clang-debug` instead of `macos-clang-release` for a debug build.
 These commands:
@@ -104,7 +110,7 @@ The build generates temporary app files under:
 build/macos-app/tmp/macos-app/
 ```
 
-The DMG contains the final bundles:
+The CI DMG contains the final bundles (Visualization is optional in local builds):
 
 ```text
 Khiops.dmg/
@@ -118,6 +124,7 @@ Khiops.dmg/
 │           ├── jars/
 │           └── jre/
 ├── Khiops Coclustering.app/
+├── Khiops Visualization Desktop.app/
 └── LICENSES/
 ```
 
