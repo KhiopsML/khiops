@@ -427,7 +427,7 @@ void UIObject::DisplayMessage(const ALString& sMessage)
 
 const ALString UIObject::GetUIEngineVersion()
 {
-	return "Swing Version 6.0";
+	return "Swing-FlatLaf Version 1.0";
 }
 
 //////////////////////////////////////////////////////////////////////////////
