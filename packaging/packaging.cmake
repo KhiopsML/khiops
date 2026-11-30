@@ -199,6 +199,28 @@ set(CPACK_RPM_KNI_POSTUN_INSTALL_SCRIPT_FILE "${PROJECT_SOURCE_DIR}/packaging/li
 get_cmake_property(CPACK_COMPONENTS_ALL COMPONENTS)
 list(REMOVE_ITEM CPACK_COMPONENTS_ALL "Unspecified")
 
+if(KHIOPS_MACOS_APP)
+  if(CMAKE_VERSION VERSION_LESS 3.19)
+    message(FATAL_ERROR "The macOS app package requires CMake 3.19 or later")
+  endif()
+  set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_BINARY_DIR};${CMAKE_PROJECT_NAME};KHIOPS_MACOS_APP;/")
+  set(CPACK_MONOLITHIC_INSTALL ON)
+  unset(CPACK_COMPONENTS_ALL)
+  set(CPACK_PACKAGE_FILE_NAME "Khiops-${KHIOPS_VERSION}")
+  set(CPACK_OUTPUT_FILE_PREFIX "${PROJECT_SOURCE_DIR}/build")
+  set(CPACK_DMG_VOLUME_NAME "Khiops")
+  set(CPACK_PACKAGE_ICON "${PROJECT_SOURCE_DIR}/packaging/common/images/khiops.icns")
+
+  # Avoid a license agreement prompt when mounting the DMG with CMake 3.22. The Khiops license is installed separately
+  # in the DMG and each application
+  set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_ROOT}/Templates/CPack.GenericLicense.txt")
+
+  # Sign the staged binaries and app bundles after installation and before CPack creates the DMG
+  set(CPACK_PRE_BUILD_SCRIPTS "${PROJECT_SOURCE_DIR}/packaging/macos/sign-apps.cmake")
+  get_target_property(CPACK_KHIOPS_MODL_NAME MODL OUTPUT_NAME)
+  get_target_property(CPACK_KHIOPS_COCLUSTERING_NAME MODL_Coclustering OUTPUT_NAME)
+endif()
+
 include(CPack)
 
 # Check if all files are installed within a component. If not, these files will be in the package

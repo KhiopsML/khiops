@@ -42,7 +42,7 @@ jobs:
       - name: Create bundled Java runtime
         run: |
           jlink \
-            --add-modules java.desktop,jdk.crypto.ec \
+            --add-modules java.desktop,java.logging,jdk.crypto.ec \
             --strip-debug \
             --no-man-pages \
             --no-header-files \
@@ -76,7 +76,15 @@ jobs:
         env:
           KHIOPS_CODESIGN_IDENTITY: ${{ env.KHIOPS_SIGNING_IDENTITY }}
         run: |
-          packaging/macos/build-app.sh "$RUNNER_TEMP/khiops-jre" "${{ matrix.minimum_macos_version }}"
+          # Target Java 11 so the JARs run with the bundled JRE.
+          cmake --preset macos-clang-release -B build/macos-app \
+            -D MPI=ON -D TESTING=OFF -D BUILD_JARS=ON \
+            -D CMAKE_JAVA_COMPILE_FLAGS="--release;11" -D KHIOPS_MACOS_APP=ON \
+            -D CMAKE_OSX_DEPLOYMENT_TARGET="${{ matrix.minimum_macos_version }}" \
+            -D KHIOPS_MACOS_JRE_DIR="$RUNNER_TEMP/khiops-jre"
+          cmake --build build/macos-app --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
+          cd build/macos-app
+          cpack -G DragNDrop
       - name: Prepare notarization API key
         env:
           MAC_API_KEY: ${{ secrets.MAC_API_KEY }}
@@ -104,10 +112,21 @@ jobs:
       - name: Verify signed and notarized DMG
         run: |
           DMG_PATH="build/Khiops-$(./scripts/khiops-version).dmg"
-          codesign --verify --deep --strict build/macos-app-stage/Khiops.app
-          codesign --verify --deep --strict "build/macos-app-stage/Khiops Coclustering.app"
+          # Verify that the notarization ticket is stapled to the DMG
           xcrun stapler validate "$DMG_PATH"
+          # Check that Gatekeeper accepts the disk image for opening.
           spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
+          # Choose a temporary mount point for inspecting the packaged apps.
+          MOUNT_POINT="$RUNNER_TEMP/khiops-verify-dmg"
+          # Create the mount point before attaching the image.
+          mkdir -p "$MOUNT_POINT"
+          # Mount the DMG read-only without opening a Finder window.
+          hdiutil attach "$DMG_PATH" -readonly -nobrowse -mountpoint "$MOUNT_POINT"
+          # Detach the image even if a signature check fails.
+          trap 'hdiutil detach "$MOUNT_POINT" -force' EXIT
+          # Verify the bundles and their nested code.
+          codesign --verify --deep --strict "$MOUNT_POINT/Khiops.app"
+          codesign --verify --deep --strict "$MOUNT_POINT/Khiops Coclustering.app"
       - name: Upload notarized DMG
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -160,6 +179,21 @@ jobs:
           BIN_DIR="$INSTALL_DIR/Khiops.app/Contents/Resources/bin"
           test -x "$BIN_DIR/khiops_env"
           echo "BIN_DIR=$BIN_DIR" >> "$GITHUB_ENV"
+      - name: Check bundled GUI dependencies
+        run: |
+          INSTALL_DIR="$RUNNER_TEMP/khiops-install"
+          for APP in "Khiops.app" "Khiops Coclustering.app"; do
+            BIN_DIR="$INSTALL_DIR/$APP/Contents/Resources/bin"
+            JAR_DIR="$BIN_DIR/../jars"
+            CLASSPATH_OUTPUT="$("$BIN_DIR/khiops_env" --env)"
+            CLASSPATH_VALUE="$(sed -n 's/^KHIOPS_CLASSPATH //p' <<< "$CLASSPATH_OUTPUT")"
+            for JAR in flatlaf.jar flatlaf-extras.jar flatlaf-intellij-themes.jar jsvg.jar; do
+              test -f "$JAR_DIR/$JAR"
+              [[ ":$CLASSPATH_VALUE:" == *":$JAR_DIR/$JAR:"* ]]
+            done
+            grep -Eq '(^|[ ="])java[.]logging([ "]|$)' "$BIN_DIR/../jre/release"
+            test -f "$BIN_DIR/../doc/licenses/THIRD_PARTY_LICENSES.md"
+          done
       - name: Check Khiops installation
         uses: $/.github/actions/test-khiops-install
         with:

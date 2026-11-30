@@ -208,7 +208,7 @@ if(IS_LINUX OR IS_MACOS)
   endif()
 
   # The macOS app bundle uses runtime MPI detection to choose between MPI and serial launch modes for the same binary.
-  set(IS_MACOS_APP "false") # Set to true by build-app.sh for the macOS app bundle
+  set(IS_MACOS_APP "false") # Set to true for the macOS app bundle in install-macos-app.cmake
 
   configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops_env/khiops_env.in ${TMP_DIR}/khiops_env @ONLY
                  NEWLINE_STYLE UNIX)
@@ -271,7 +271,9 @@ if(IS_LINUX OR IS_MACOS)
       COMPONENT KHIOPS)
   endif()
 
-  include("${PROJECT_SOURCE_DIR}/packaging/install-macos-app.cmake")
+  if(KHIOPS_MACOS_APP)
+    include("${PROJECT_SOURCE_DIR}/packaging/install-macos-app.cmake")
+  endif()
 
 else(IS_LINUX OR IS_MACOS)
   # Windows packaging for Khiops
