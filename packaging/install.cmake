@@ -253,6 +253,10 @@ if(IS_LINUX OR IS_MACOS)
     COMPONENT KHIOPS)
 
   if(BUILD_JARS)
+    install(
+      FILES ${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md
+      DESTINATION usr/share/doc/khiops
+      COMPONENT KHIOPS)
     if(USE_FLATLAF)
       install(
         FILES ${KHIOPS_FLATLAF_JAR} ${KHIOPS_JSVG_JAR} ${KHIOPS_FLATLAF_EXTRAS_JAR}
@@ -297,8 +301,7 @@ else(IS_LINUX OR IS_MACOS)
     file(READ ${PROJECT_SOURCE_DIR}/packaging/windows/set_proc_number.cmd SET_PROC_NUMBER)
   endif()
 
-  # For Intel MPI, we need to copy the redistributable files to a staging directory and install them from there. We
-  # cannot directly
+  # For Intel MPI, we need to copy the redistributable files to a staging directory and install them from there.
   if(IS_INTEL_MPI
      AND NOT IS_PIP
      AND NOT IS_CONDA)
@@ -337,13 +340,12 @@ else(IS_LINUX OR IS_MACOS)
             ${INTEL_MPI_STAGING_BIN_DIR}/impi.dll ${INTEL_MPI_STAGING_BIN_DIR}/mpiexec.exe
       DESTINATION ${INTEL_MPI_INSTALL_DIR}
       COMPONENT KHIOPS_CORE)
-    # Install Intel MPI license files
+    # Install the common Intel MPI license and Windows package notices.
     install(
-      DIRECTORY ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/
+      FILES ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/Intel-MPI-LICENSE.txt
+            ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/README.txt
       DESTINATION licenses
-      COMPONENT KHIOPS_CORE
-      FILES_MATCHING
-      PATTERN "*.txt")
+      COMPONENT KHIOPS_CORE)
   endif()
   install(
     PROGRAMS ${TMP_DIR}/khiops.cmd ${TMP_DIR}/khiops_coclustering.cmd ${TMP_DIR}/khiops_env.cmd
@@ -351,6 +353,10 @@ else(IS_LINUX OR IS_MACOS)
     COMPONENT KHIOPS_CORE)
 
   if(BUILD_JARS AND GUI_SUPPORTED)
+    install(
+      FILES ${PROJECT_SOURCE_DIR}/THIRD_PARTY_LICENSES.md
+      DESTINATION licenses
+      COMPONENT KHIOPS)
     if(USE_FLATLAF)
       install(
         FILES ${KHIOPS_FLATLAF_JAR} ${KHIOPS_JSVG_JAR} ${KHIOPS_FLATLAF_EXTRAS_JAR}
