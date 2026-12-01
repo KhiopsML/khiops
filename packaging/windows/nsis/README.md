@@ -83,4 +83,4 @@ All the arguments are mandatory except for `DEBUG` and `SIGN`, they must be pref
 - `KHIOPS_VIZ_INSTALLER_PATH`: Path to the Khiops Visualization installer.
 - `KHIOPS_SAMPLES_DIR`: Path to the sample datasets directory.
 - `INTEL_MPI_BIN_DIR`: Path to the directory containing the Intel MPI redistributable binaries (hydra_bstrap_proxy.exe, hydra_pmi_proxy.exe, mpiexec.exe, impi.dll). Usually `build\windows-msvc-release\tmp\mpi\bin`.
-- `INTEL_MPI_LICENSES_DIR`: Path to the directory containing Intel MPI license files (README.txt and Intel-MPI-LICENSE.txt).
+- `INTEL_MPI_LICENSES_DIR`: Path to the directory containing the Intel MPI license and Windows package notices. Usually `..\THIRD-PARTY-LICENSES` from `packaging/windows/nsis`.

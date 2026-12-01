@@ -163,10 +163,11 @@ Section "Install" SecInstall
 	File "${INTEL_MPI_BIN_DIR}\mpiexec.exe"
 	File "${INTEL_MPI_BIN_DIR}\impi.dll"
 
-	# Install third-party licenses (Intel MPI)
+	# Install third-party licenses
 	SetOutPath "$INSTDIR\licenses"
 	File "${INTEL_MPI_LICENSES_DIR}\README.txt"
 	File "${INTEL_MPI_LICENSES_DIR}\Intel-MPI-LICENSE.txt"
+	File "..\..\..\THIRD_PARTY_LICENSES.md"
 
 	# Install Docs
 	SetOutPath "$INSTDIR"

@@ -5,6 +5,7 @@ Khiops includes redistributable components from third-party software.
 This directory contains the license files for these components.
 
 Contents:
+- THIRD_PARTY_LICENSES.md: licenses for the GUI's third-party components
 - Intel-MPI-LICENSE.txt: Intel(R) MPI Library redistributable components
   (hydra_bstrap_proxy.exe, hydra_pmi_proxy.exe, impi.dll, mpiexec.exe)
 - Eclipse Adoptium/Temurin OpenJDK JRE 21 (packaged by JustJ)
