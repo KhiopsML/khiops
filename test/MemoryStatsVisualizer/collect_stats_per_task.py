@@ -221,10 +221,8 @@ def collect_stats_by_task(file_name):
                             total_read_number,
                             total_write_number,
                             total_get_file_size_number,
-                            data_total_alloc[i]
-                            - data_total_alloc[inter_task_start_index],
-                            data_total_granted[i]
-                            - data_total_granted[inter_task_start_index],
+                            data_total_alloc[i] - data_total_alloc[start_index],
+                            data_total_granted[i] - data_total_granted[start_index],
                             task_name,
                         ]
                     )
