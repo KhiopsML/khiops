@@ -8,7 +8,6 @@
 - **Discretization**: Optimal binning of continuous variables
 
 - **License**: BSD-3-Clause-Clear
-- **Current Version**: 11.0.1-a.2 (pre-release)
 - **Website**: https://khiops.org
 - **Source**: https://github.com/KhiopsML/khiops
 
@@ -35,25 +34,13 @@ Check the `.github/instructions/` directory for matching instruction files:
 
 ### Step 4: Edit & Format
 - Apply all applicable coding guidelines to any code you create or modify.
-- Run formatting: `clang-format -i`, `cmake-format -i`, `black`, etc.
+- Format changed files using the applicable formatter (see Pre-commit Hooks below).
 - Before completing the task, review the final changes for compliance, including rules not enforced by automated tools.
 
-### Step 5: Pre-Commit Validation
-Before pushing:
-```bash
-# Check encoding & copyright
-scripts/check-encoding.py <file>
-scripts/check-obsolete-copyright.py <file>
-
-# Format
-clang-format -i <file>  # For C++/Java
-cmake-format -i <file>  # For CMake
-black <script>.py       # For Python
-
-# Build & test
-cmake --build build/macos-clang-debug --target <target>
-ctest --preset macos-clang-debug
-```
+### Step 5: Validation
+- Documentation-only changes need no build or tests unless documentation tests exist.
+- For code changes, build affected targets and run focused tests. Broaden validation for cross-module or high-risk changes.
+- Before pushing, run `scripts/check-encoding.py` and `scripts/check-obsolete-copyright.py` on changed files and ensure pre-commit hooks pass.
 
 ---
 
@@ -67,11 +54,21 @@ When simplifying or refactoring, preserve behavior, including boundary cases. If
 
 When assessing whether a feature is unused, distinguish code references, tests, documentation and possible external usage. Report the scope and limits of the search; absence of local usage does not establish external compatibility.
 
-## Recommended: Use Specialized Agents
+## Interaction and Design Decisions
 
-For streamlined workflow:
-- **C++ editing**: Use agent `KhiopsC++` (see [`.github/agents/AGENTS.md`](agents/AGENTS.md))
-  - Points to the authoritative coding guidelines and the C++ change workflow
+- Treat requests for opinions or recommendations as analysis-only unless implementation is explicitly requested.
+- Respect the requested scope and exclusions; do not modify unrelated files, test sets, or external checkouts unless explicitly requested.
+- When asked to cancel a change, revert only that change and preserve earlier work.
+- Before changing a method contract, inspect its callers and preserve valid existing use cases.
+- Prioritize long-term human maintainability; making the change work or minimizing lines of code is not sufficient by itself.
+- Favor cohesive modules and clear service semantics and contracts.
+- Choose reuse or duplication based on shared semantics, invariants, and change patterns—not code volume alone. Avoid abstractions that obscure distinct concepts.
+- For non-trivial design choices, inspect the existing design, consider alternatives, and explain significant tradeoffs.
+- Before introducing a special-case method or flag, check whether the behavior belongs in an existing abstraction. For cross-layer changes, examine where related responsibilities already live and propose a consistent contract across those layers.
+- Before finishing, review the final diff for scope, coupling, contract enforcement, logical grouping, and stale or redundant comments—not just build/test success. Report changed files and validation performed, including tests not run.
+
+## Specialized Workflows
+
 - **Debugging failing LearningTest non-regression tests**: load skill
   [`.github/skills/khiops-learningtest-debugging.md`](skills/khiops-learningtest-debugging.md) whenever the user
   points to a `LearningTest` checkout and reports failing tests (e.g. via `kht_test`/`kht_apply`). It encodes the
@@ -100,8 +97,6 @@ packaging/            # Conda, Linux RPM/Debian, Windows NSIS configs
 
 The authoritative [C++ coding guidelines](../doc/development//coding-guidelines.md) cover style, naming, class structure, and language restrictions. C++ task workflow and validation are in [`.github/instructions/cpp-changes.instructions.md`](instructions/cpp-changes.instructions.md).
 
-**Recommended**: Use the `KhiopsC++` workflow described in [`.github/agents/AGENTS.md`](agents/AGENTS.md) for C++ changes.
-
 ### Pre-commit Hooks
 
 All commits must pass `.pre-commit-config.yaml`:
@@ -128,11 +123,7 @@ All commits must pass `.pre-commit-config.yaml`:
 
 ### Version Management
 
-Version is defined in `src/Learning/KWUtils/KWKhiopsVersion.h`:
-
-```c++
-#define KHIOPS_VERSION KHIOPS_STR(11.0.1-a.2)
-```
+Version is defined by `KHIOPS_VERSION` in `src/Learning/KWUtils/KWKhiopsVersion.h`.
 
 Python wheel version is automatically extracted from this via scikit-build-core metadata provider (in `packaging/pip/pyproject-khiops.toml` and `pyproject-kni.toml`).
 
@@ -142,13 +133,8 @@ Python wheel version is automatically extracted from this via scikit-build-core 
 
 1. **Branch from** `main` (or active feature branch)
 2. **Code** in appropriate module (`src/Learning`, `src/Norm`, or `src/Parallel`)
-3. **Run tests**: Configure with `-DTESTING=ON`, then `ctest`
-4. **Format code**: Pre-commit hooks will format; manually run if needed:
-   ```bash
-   clang-format -i src/path/to/file.cpp
-   cmake-format -i CMakeLists.txt
-   black scripts/
-   ```
+3. **Validate** the affected behavior following Step 5 above.
+4. **Format** changed files using the configured pre-commit hooks.
 5. **Push & PR**: Ensure pre-commit checks pass before pushing
 
 ### Debugging C++ Code
@@ -170,8 +156,6 @@ Python wheel version is automatically extracted from this via scikit-build-core 
 ### ✅ DO
 
 - Use `**/*.cpp` and `**/*.h` glob patterns for C++ code changes
-- Enable `TESTING=ON` when modifying core algorithms
-- Run full test suite before submitting PR
 - Check GitHub Actions workflows in `.github/workflows/`
 - Use CMake presets for consistent configuration across platforms
 - Respect pre-commit formatting — don't override clang-format
@@ -274,6 +258,8 @@ Detailed packaging guidance is maintained in dedicated instruction files:
 Use these instruction files as the source of truth for packaging changes.
 
 ### Running Tests
+
+Use LearningTest for non-regression coverage; do not add unit tests unless requested. Existing unit tests may still be run when relevant.
 
 ```bash
 # Unit tests with CTest (requires -DTESTING=ON)
