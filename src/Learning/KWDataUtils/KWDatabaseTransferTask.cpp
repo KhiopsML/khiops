@@ -46,6 +46,9 @@ boolean KWDatabaseTransferTask::Transfer(const KWDatabase* sourceDatabase, const
 	require(sourceDatabase->GetTechnologyName() == targetDatabase->GetTechnologyName());
 	require(sourceDatabase->GetTechnologyName() == refMTDatabaseTextFile.GetTechnologyName() or
 		sourceDatabase->GetTechnologyName() == refSTDatabaseTextFile.GetTechnologyName());
+	require((targetDatabase->IsMultiTableTechnology() and
+		 cast(const KWMTDatabase*, targetDatabase)->GetSpecifiedOutputTableNumber() > 0) or
+		(not targetDatabase->IsMultiTableTechnology() and targetDatabase->GetDatabaseName() != ""));
 
 	// Collecte des attributs de type relation non necessaires pour la base en sortie
 	databaseClass = KWClassDomain::GetCurrentDomain()->LookupClass(sourceDatabase->GetClassName());
@@ -210,7 +213,10 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 	const boolean bTrace = false;
 	PLDatabaseTextFile* sourceDatabase;
 	PLDatabaseTextFile* targetDatabase;
+	KWMTDatabaseMapping* mapping;
+	int i;
 	longint lOutputNecessaryDiskSpace;
+	ALString sOutputFileName;
 	ALString sOutputPath;
 	longint lOutputAvailableDiskSpace;
 	longint lInputPreferredSize;
@@ -236,10 +242,25 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 		GetResourceRequirements()->GetSlaveRequirement()->GetMemory()->UpgradeMax(
 		    targetDatabase->GetMaxOpenNecessaryMemory());
 
+		// Choix d'un fichier de reference pour les estimations, car la table principale peut etre absente.
+		sOutputFileName = targetDatabase->GetDatabase()->GetDatabaseName();
+		if (sOutputFileName == "" and targetDatabase->IsMultiTableTechnology())
+		{
+			for (i = 1; i < targetDatabase->GetMTDatabase()->GetTableNumber(); i++)
+			{
+				mapping = targetDatabase->GetMTDatabase()->GetUsedMappingAt(i);
+				if (mapping != NULL)
+				{
+					sOutputFileName = mapping->GetDataTableName();
+					break;
+				}
+			}
+		}
+		assert(sOutputFileName != "");
+
 		// Calcul des resources pour le maitre: concatenation des fichiers resultats
 		lInputPreferredSize = PLRemoteFileService::GetPreferredBufferSize(FileService::GetTmpDir());
-		lOutputPreferredSize =
-		    PLRemoteFileService::GetPreferredBufferSize(targetDatabase->GetDatabase()->GetDatabaseName());
+		lOutputPreferredSize = PLRemoteFileService::GetPreferredBufferSize(sOutputFileName);
 
 		// On prendre le max de l'existant et de ce qu'il faut pour la concatenation, car la concatenation se
 		// fait en toute fin, quand on a plus besoin des ressources de depart
@@ -256,13 +277,13 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 		GetResourceRequirements()->GetGlobalSlaveRequirement()->GetDisk()->Set(lOutputNecessaryDiskSpace);
 
 		// On regarde si on a assez de place pour stocker les fichiers en sortie par le maitre
-		sOutputPath = FileService::GetPathName(targetDatabase->GetDatabase()->GetDatabaseName());
+		sOutputPath = FileService::GetPathName(sOutputFileName);
 		lOutputAvailableDiskSpace = PLRemoteFileService::GetDiskFreeSpace(sOutputPath);
 		if (lOutputAvailableDiskSpace < lOutputNecessaryDiskSpace)
 		{
 			bOk = false;
 			AddError(sTmp + "There is not enough space available on the disk to write output database (" +
-				 targetDatabase->GetDatabase()->GetDatabaseName() + "): needs at least " +
+				 sOutputFileName + "): needs at least " +
 				 LongintToHumanReadableString(lOutputNecessaryDiskSpace - lOutputAvailableDiskSpace));
 		}
 	}
@@ -314,7 +335,6 @@ boolean KWDatabaseTransferTask::MasterInitialize()
 	}
 	else
 		oaTableChunkFileNames.SetAt(0, new StringVector);
-	assert(oaTableChunkFileNames.GetAt(0) != NULL);
 
 	// Initialisations des nombres de records ecrits
 	lWrittenObjects = 0;

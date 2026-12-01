@@ -60,6 +60,9 @@ public:
 	int GetMainTableNumber() const;
 	int GetReferencedTableNumber() const;
 
+	// Nombre de tables avec un fichier de sortie specifie.
+	int GetSpecifiedOutputTableNumber() const;
+
 	// Acces a un mapping par son chemin
 	KWMTDatabaseMapping* LookupMultiTableMapping(const ALString& sDataPath) const;
 

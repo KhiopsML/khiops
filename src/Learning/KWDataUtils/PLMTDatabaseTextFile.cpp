@@ -281,8 +281,8 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 				PLRemoteFileService::GetPreferredBufferSize(mapping->GetDataTableName()));
 			lMaxUsedFileSize = max(lMaxUsedFileSize, lvFileSizes.GetAt(i));
 		}
-		// En ecriture, on prend tous les fichiers multi-tables
-		else if (not bRead)
+		// En ecriture, seuls les mappings avec un fichier de sortie specifie contribuent au buffer prefere.
+		else if (not bRead and driver != NULL)
 			nDatabasePreferredBufferSize =
 			    max(nDatabasePreferredBufferSize,
 				PLRemoteFileService::GetPreferredBufferSize(mapping->GetDataTableName()));
