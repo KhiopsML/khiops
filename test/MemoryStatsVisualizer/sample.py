@@ -10,7 +10,7 @@ import collect_stat_io as csio
 # mvs.memory_stats_visualizer("./AdultSample/KhiopsMemoryStats.log", "Memory", save_as_html=True)
 # mvs.memory_stats_visualizer("./AdultParallelSample/KhiopsMemoryStats.log", "Memory", save_as_html=True)
 
-# Build a tab-separated summary CSV file with stats per task
+# Build summary and master task-duration CSV files
 # cspt.collect_stats_by_task("./AdultSample/KhiopsMemoryStats.log")
 # cspt.collect_stats_by_task("./AdultParallelSample/KhiopsMemoryStats.log")
 

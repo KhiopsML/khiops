@@ -32,6 +32,26 @@ def format_csv_value(value):
     return str(value).replace(".", CSV_DECIMAL_SEPARATOR)
 
 
+def append_suffix_before_extension(file_path, suffix):
+    """Append a suffix to a file name immediately before its extension."""
+    if suffix is None or suffix == "":
+        return file_path
+
+    suffix = str(suffix)
+    if not suffix.startswith("_"):
+        suffix = "_" + suffix
+    root, extension = os.path.splitext(file_path)
+    return root + suffix + extension
+
+
+def add_output_suffix_argument(parser):
+    """Add the optional suffix argument for generated CSV files."""
+    parser.add_argument(
+        "--suffix",
+        help="suffix for generated CSV files (e.g. 116 adds _116 before .csv)",
+    )
+
+
 def get_process_number(file_name):
     """Count number of process, based on existing file with slave extensions"""
 
