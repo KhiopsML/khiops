@@ -52,3 +52,9 @@ repos:
         entry: python scripts/check-encoding.py
         language: system
         types_or: [c, c++]
+      - id: generate-release-issue-template
+        name: generate-release-issue-template
+        entry: python scripts/generate_release_issue_template.py
+        language: system
+        pass_filenames: false
+        files: ^(doc/development/release-process\.md|\.github/ISSUE_TEMPLATE/release-template\.md|scripts/generate_release_issue_template\.py)$
