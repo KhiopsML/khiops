@@ -162,23 +162,21 @@ def compute_aggregates(file_name):
             count=("time", "count"),
         )
 
-        df_groupby_rank.sort_values(by=["driver", "method"], inplace=True)
-        df_groupby_driver.sort_values(by=["driver", "method"], inplace=True)
-        df_groupby_method.sort_values(by=["method"], inplace=True)
+        df_groupby_rank = df_groupby_rank.sort_values(by=["driver", "method"])
+        df_groupby_driver = df_groupby_driver.sort_values(by=["driver", "method"])
+        df_groupby_method = df_groupby_method.sort_values(by=["method"])
 
         return df_stats, df_groupby_method, df_groupby_driver, df_groupby_rank
 
 
 def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
-    """Load data from files and write results in Excel files
-    ----------
+    """Write raw I/O data and aggregate tables to separate CSV files.
 
-    Compute and write 4 DataFrames on disk :
-       - 'all_stats.xlsx' : all statistics on one file
-       - 'aggregate_stats.xlsx' :
-            - sheet 'group_by_method' : statitstics grouped by method
-            - sheet 'group_by_driver' : statitstics grouped by method and driver
-            - sheet 'group_by_rank' : rouped by rank, method and driver
+    The output files are:
+    - '.all_stats.csv': all statistics
+    - '.aggregate_stats_group_by_method.csv': statistics grouped by method
+    - '.aggregate_stats_group_by_driver.csv': statistics grouped by method and driver
+    - '.aggregate_stats_group_by_rank.csv': statistics grouped by rank, method and driver
 
     Parameters
     ----------
@@ -201,20 +199,23 @@ def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
         print("Error in IO analysis of log file " + memory_log_file_name + ":", error)
         return
 
-    # Writes the global statistics in a separate excel file
     dir_name = os.path.dirname(memory_log_file_name)
-    file_name = os.path.basename(memory_log_file_name)
-    stats_file_name = os.path.splitext(file_name)[0] + ".all_stats.xlsx"
-    with pd.ExcelWriter(os.path.join(dir_name, stats_file_name)) as writer:
-        df_stats.to_excel(writer)
-
-    # Writes aggregate statistics in excel sheets
-    stats_file_name = os.path.splitext(file_name)[0] + ".aggregate_stats.xlsx"
-    print("Save aggregate statistics file " + stats_file_name)
-    with pd.ExcelWriter(os.path.join(dir_name, stats_file_name)) as writer:
-        df_groupby_method.to_excel(writer, sheet_name="group_by_method")
-        df_groupby_driver.to_excel(writer, sheet_name="group_by_driver")
-        df_groupby_rank.to_excel(writer, sheet_name="group_by_rank")
+    file_name = os.path.splitext(os.path.basename(memory_log_file_name))[0]
+    statistics = (
+        (df_stats, "all_stats"),
+        (df_groupby_method, "aggregate_stats_group_by_method"),
+        (df_groupby_driver, "aggregate_stats_group_by_driver"),
+        (df_groupby_rank, "aggregate_stats_group_by_rank"),
+    )
+    for data, suffix in statistics:
+        stats_file_name = file_name + "." + suffix + ".csv"
+        output_path = os.path.abspath(os.path.join(dir_name, stats_file_name))
+        print("Save statistics file " + output_path)
+        data.to_csv(
+            output_path,
+            sep=utils.CSV_FIELD_SEPARATOR,
+            decimal=utils.CSV_DECIMAL_SEPARATOR,
+        )
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@
 import os
 import plotly.express as px
 
+CSV_FIELD_SEPARATOR = "\t"
+CSV_DECIMAL_SEPARATOR = ","
+
 
 def build_process_filename(file_name, process_id):
     """Build process file: filename for master or with a suffix '_<processId>' per slave"""
@@ -20,6 +23,13 @@ def extract_task_name(label):
     offset = label.find(" Run")
     task_name = label[len("Task ") : offset]
     return task_name
+
+
+def format_csv_value(value):
+    """Convert a summary value to text using the shared CSV decimal separator."""
+    if isinstance(value, str):
+        return value
+    return str(value).replace(".", CSV_DECIMAL_SEPARATOR)
 
 
 def get_process_number(file_name):

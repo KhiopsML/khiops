@@ -748,9 +748,9 @@ def memory_stats_visualizer(
 
     # Draw figure
     if save_as_html:
-        html_file_name = os.path.splitext(file_name)[0] + ".html"
-        print("Save visualization file " + html_file_name)
-        fig.write_html(html_file_name, auto_open=True)
+        html_file_path = os.path.abspath(os.path.splitext(file_name)[0] + ".html")
+        print("Save visualization file " + html_file_path)
+        fig.write_html(html_file_path, auto_open=True)
     else:
         fig.show()
 
