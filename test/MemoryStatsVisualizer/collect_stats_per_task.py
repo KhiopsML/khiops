@@ -94,8 +94,16 @@ def memory_ratio_study(root_dir):
     fig.show()
 
 
-def collect_stats_by_task(file_name):
-    """Collect memory stats per task"""
+def collect_stats_by_task(file_name, suffix=None):
+    """Collect per-task memory stats and write task duration intervals.
+
+    Parameters
+    ----------
+    file_name: str
+        Master memory log file; numbered process logs are read alongside it.
+    suffix: str, optional
+        Suffix appended before each CSV extension.
+    """
 
     # Defines offset collected stats per task
     (
@@ -145,6 +153,7 @@ def collect_stats_by_task(file_name):
 
     # Analyse stat files for all processes to collect stats per task (and per inter-task the master)
     all_processes_tasks = []
+    task_durations = []
     for process_id in range(process_number):
         process_file_name = utils.build_process_filename(file_name, process_id)
         process_tasks = []
@@ -169,9 +178,15 @@ def collect_stats_by_task(file_name):
         task_process_number = 0
         start_read_index = -1
         start_write_index = -1
+        has_task_run_begin = False
+        has_task_run_end = False
         for i in range(stats_size):
             label = data_label[i]
             if isinstance(label, str) and label != "":
+                if "Run Begin" in label:
+                    has_task_run_begin = True
+                if "Run End" in label:
+                    has_task_run_end = True
                 if "Run Begin" in label or i == stats_size - 1:
                     # Collect inter-task stats, only for process 0
                     if process_id == 0:
@@ -210,6 +225,14 @@ def collect_stats_by_task(file_name):
                     # Collect task stats
                     assert task_name == utils.extract_task_name(label)
                     assert start_index != -1
+                    if process_id == 0:
+                        task_durations.append(
+                            [
+                                task_name,
+                                data_time[start_index],
+                                data_time[i] - data_time[start_index],
+                            ]
+                        )
                     process_tasks.append(
                         [
                             "Master" if process_id == 0 else "Slave" + str(process_id),
@@ -259,6 +282,18 @@ def collect_stats_by_task(file_name):
                     elif " GetFileSize " in label:
                         if " Begin" in label:
                             total_get_file_size_number += 1
+
+        missing_task_markers = []
+        if not has_task_run_begin:
+            missing_task_markers.append("Run Begin")
+        if not has_task_run_end:
+            missing_task_markers.append("Run End")
+        if missing_task_markers:
+            print(
+                f"Warning: {process_file_name} is missing task marker(s): "
+                f"{', '.join(missing_task_markers)}; task durations from this log "
+                "may be incomplete."
+            )
 
         # Clear stats per process if no task
         if len(process_tasks) < 1:
@@ -365,7 +400,11 @@ def collect_stats_by_task(file_name):
             mean_stats[START] = master_task[START]
 
     # Display collected stats
-    stats_file_path = os.path.abspath(os.path.splitext(file_name)[0] + ".Summary.csv")
+    stats_file_path = os.path.abspath(
+        utils.append_suffix_before_extension(
+            os.path.splitext(file_name)[0] + ".Summary.csv", suffix
+        )
+    )
     print("Save stats summary file " + stats_file_path)
     with open(stats_file_path, "w", newline="", encoding="utf-8") as file_stats:
         writer = csv.writer(file_stats, delimiter=utils.CSV_FIELD_SEPARATOR)
@@ -374,11 +413,26 @@ def collect_stats_by_task(file_name):
             for task_stats in process_tasks:
                 writer.writerow([utils.format_csv_value(value) for value in task_stats])
 
+    task_durations_file_path = os.path.abspath(
+        utils.append_suffix_before_extension(
+            os.path.splitext(file_name)[0] + ".TaskDurations.csv", suffix
+        )
+    )
+    print("Save task durations file " + task_durations_file_path)
+    with open(
+        task_durations_file_path, "w", newline="", encoding="utf-8"
+    ) as file_task_durations:
+        writer = csv.writer(file_task_durations, delimiter=utils.CSV_FIELD_SEPARATOR)
+        writer.writerow(["Task", "Start", "Duration"])
+        for task_duration in task_durations:
+            writer.writerow([utils.format_csv_value(value) for value in task_duration])
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Summarize memory statistics per task."
     )
     utils.add_memory_log_argument(parser)
+    utils.add_output_suffix_argument(parser)
     args = utils.parse_memory_log_args(parser)
-    collect_stats_by_task(args.memory_log)
+    collect_stats_by_task(args.memory_log, suffix=args.suffix)

@@ -42,8 +42,9 @@ def extract_driver_method(label):
 
 
 def collect_stat_io(file_name):
-    """Collect memory stats per task"""
+    """Collect I/O stats and associate each call with its active task."""
     stats = []
+    inter_task_name = "Inter task"
 
     # Defines offset collected stats per task
     (
@@ -88,20 +89,37 @@ def collect_stat_io(file_name):
         data_label = data["Label"]
         stats_size = len(data_time)
         start_time = 0
+        task_name = inter_task_name
+        start_task_name = inter_task_name
         for i in range(stats_size):
             label = data_label[i]
+
+            if isinstance(label, str):
+                if label.startswith("Task ") and " Run Begin" in label:
+                    task_name = utils.extract_task_name(label)
+                elif label.startswith("Task ") and " Run End" in label:
+                    task_name = inter_task_name
 
             if isinstance(label, str) and label.find("driver") == 0:
                 driver_type, method_name, start_or_end = extract_driver_method(label)
                 if start_or_end == "Begin":
                     assert start_time == 0
                     start_time = data_time[i]
+                    start_task_name = task_name
 
                 if start_or_end == "End":
                     duration = data_time[i] - start_time
                     start_time = 0
-                    stats.append([str(process_id), driver_type, method_name, duration])
-    return pd.DataFrame(stats, columns=("rank", "driver", "method", "time"))
+                    stats.append(
+                        [
+                            str(process_id),
+                            start_task_name,
+                            driver_type,
+                            method_name,
+                            duration,
+                        ]
+                    )
+    return pd.DataFrame(stats, columns=("rank", "task", "driver", "method", "time"))
 
 
 def compute_aggregates(file_name):
@@ -116,12 +134,13 @@ def compute_aggregates(file_name):
 
     Returns
     ----------
-    4 DataFrames :
+    5 DataFrames :
 
         - all statistics
         - statitstics grouped by method
         - statitstics grouped by method and driver
         - statitstics grouped by rank, method and driver
+        - statistics grouped by task, method and driver
     """
     # Loading data
     df_stats = collect_stat_io(file_name)
@@ -162,14 +181,32 @@ def compute_aggregates(file_name):
             count=("time", "count"),
         )
 
+        # Aggregation by task, method and driver
+        df_groupby_task = df_stats.groupby(["task", "method", "driver"]).agg(
+            min=("time", "min"),
+            max=("time", "max"),
+            mean=("time", "mean"),
+            median=("time", "median"),
+            stddev=("time", "std"),
+            sum=("time", "sum"),
+            count=("time", "count"),
+        )
+
         df_groupby_rank = df_groupby_rank.sort_values(by=["driver", "method"])
         df_groupby_driver = df_groupby_driver.sort_values(by=["driver", "method"])
         df_groupby_method = df_groupby_method.sort_values(by=["method"])
+        df_groupby_task = df_groupby_task.sort_values(by=["task", "driver", "method"])
 
-        return df_stats, df_groupby_method, df_groupby_driver, df_groupby_rank
+        return (
+            df_stats,
+            df_groupby_method,
+            df_groupby_driver,
+            df_groupby_rank,
+            df_groupby_task,
+        )
 
 
-def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
+def compute_and_write_aggregates(memory_log_file_name, raise_errors=False, suffix=None):
     """Write raw I/O data and aggregate tables to separate CSV files.
 
     The output files are:
@@ -177,6 +214,7 @@ def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
     - '.aggregate_stats_group_by_method.csv': statistics grouped by method
     - '.aggregate_stats_group_by_driver.csv': statistics grouped by method and driver
     - '.aggregate_stats_group_by_rank.csv': statistics grouped by rank, method and driver
+    - '.aggregate_stats_group_by_task.csv': statistics grouped by task, method and driver
 
     Parameters
     ----------
@@ -185,14 +223,20 @@ def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
         with a suffix '_<processId>' per slave process
     raise_errors: bool
         Propagate collection errors instead of printing them.
+    suffix: str, optional
+        Suffix appended before each generated CSV extension.
 
     """
 
     # Compute all aggregates
     try:
-        df_stats, df_groupby_method, df_groupby_driver, df_groupby_rank = (
-            compute_aggregates(memory_log_file_name)
-        )
+        (
+            df_stats,
+            df_groupby_method,
+            df_groupby_driver,
+            df_groupby_rank,
+            df_groupby_task,
+        ) = compute_aggregates(memory_log_file_name)
     except Exception as error:
         if raise_errors:
             raise
@@ -206,9 +250,11 @@ def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
         (df_groupby_method, "aggregate_stats_group_by_method"),
         (df_groupby_driver, "aggregate_stats_group_by_driver"),
         (df_groupby_rank, "aggregate_stats_group_by_rank"),
+        (df_groupby_task, "aggregate_stats_group_by_task"),
     )
-    for data, suffix in statistics:
-        stats_file_name = file_name + "." + suffix + ".csv"
+    for data, table_suffix in statistics:
+        stats_file_name = file_name + "." + table_suffix + ".csv"
+        stats_file_name = utils.append_suffix_before_extension(stats_file_name, suffix)
         output_path = os.path.abspath(os.path.join(dir_name, stats_file_name))
         print("Save statistics file " + output_path)
         data.to_csv(
@@ -221,5 +267,6 @@ def compute_and_write_aggregates(memory_log_file_name, raise_errors=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Summarize Khiops I/O statistics.")
     utils.add_memory_log_argument(parser)
+    utils.add_output_suffix_argument(parser)
     args = utils.parse_memory_log_args(parser)
-    compute_and_write_aggregates(args.memory_log, raise_errors=True)
+    compute_and_write_aggregates(args.memory_log, raise_errors=True, suffix=args.suffix)
