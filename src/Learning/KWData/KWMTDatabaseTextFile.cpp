@@ -159,8 +159,9 @@ void KWMTDatabaseTextFile::ExportUsedWriteFileSpecs(ObjectArray* oaUsedFileSpecs
 	{
 		mapping = mappingManager.GetMappingAt(nMapping);
 
-		// Export uniquement hors classes referencees
-		if (not IsReferencedClassMapping(mapping))
+		// Les fichiers nommes des mappings non references sont exportes meme si leur chemin de donnees est inutilise.
+		// Leurs noms sont ainsi verifies avec ceux des autres fichiers.
+		if (not IsReferencedClassMapping(mapping) and mapping->GetDataTableName() != "")
 		{
 			// Ajout d'une spec de fichier utilise par table de mapping
 			fsDataTable = new FileSpec;

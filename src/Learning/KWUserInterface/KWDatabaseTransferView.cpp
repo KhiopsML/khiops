@@ -69,6 +69,8 @@ KWDatabaseTransferView::KWDatabaseTransferView()
 		"Deploy model."
 		"\n This action reads the input data, applies the deployment dictionary to select"
 		"\n all or part of the variables and add derived variables, and writes the output data."
+		"\n For multi-table data, specify at least one output table; the main table is optional."
+		"\n A secondary table is written only if all variables in its data path are used."
 		"\n This action can be used to generate a data preparation file, containing the recoded variables."
 		"\n It also can be used to deploy a scoring model, owing to the prediction variables"
 		"\n contained in the predictor dictionaries.");
@@ -248,7 +250,11 @@ void KWDatabaseTransferView::TransferDatabase()
 	KWClass* transferClass;
 	ALString sTmp;
 	KWDatabase* workingTargetDatabase;
+	KWMTDatabase* targetMTDatabase;
+	KWMTDatabaseMapping* mapping;
 	KWDatabaseTransferTask transferTask;
+	boolean bHasWritableOutputFile;
+	int nMapping;
 	longint lRecordNumber;
 
 	// Verification du directory des fichiers temporaires
@@ -281,13 +287,6 @@ void KWDatabaseTransferView::TransferDatabase()
 		AddError("Missing input database name");
 	}
 
-	// Le nom de la base cible doit etre renseigne
-	if (bOk and targetDatabase->GetDatabaseName() == "")
-	{
-		bOk = false;
-		AddError("Missing output database name");
-	}
-
 	// On passe par une autre table en sortie, pour pouvoir specifier son chemin si elle n'en a pas
 	workingTargetDatabase = targetDatabase->Clone();
 	if (bOk)
@@ -297,6 +296,40 @@ void KWDatabaseTransferView::TransferDatabase()
 	bOk = bOk and sourceDatabase->Check();
 	bOk = bOk and workingTargetDatabase->CheckPartially(true);
 	assert(not bOk or transferClass != NULL);
+
+	// Verification qu'un fichier de sortie peut etre produit et signalement des chemins secondaires inutilises
+	if (bOk)
+	{
+		bHasWritableOutputFile = workingTargetDatabase->GetDatabaseName() != "";
+		if (workingTargetDatabase->IsMultiTableTechnology())
+		{
+			targetMTDatabase = cast(KWMTDatabase*, workingTargetDatabase);
+			for (nMapping = 1; nMapping < targetMTDatabase->GetTableNumber(); nMapping++)
+			{
+				mapping = cast(KWMTDatabaseMapping*,
+					       targetMTDatabase->GetMultiTableMappings()->GetAt(nMapping));
+				if (not targetMTDatabase->IsReferencedClassMapping(mapping) and
+				    mapping->GetDataTableName() != "")
+				{
+					if (mapping->IsTerminalAttributeUsed())
+						bHasWritableOutputFile = true;
+					else
+						AddWarning("Output table " + mapping->GetDataTableName() +
+							   " will not be written because its data path " +
+							   mapping->GetDataPath() + " contains an unused variable");
+				}
+			}
+		}
+		if (not bHasWritableOutputFile)
+		{
+			bOk = false;
+			if (workingTargetDatabase->IsMultiTableTechnology())
+				AddError("No output table can be written. Specify at least one output table with a "
+					 "used data path");
+			else
+				AddError("Missing output database name");
+		}
+	}
 
 	// Le ou les noms de fichier de la base cible doivent etre different de ceux de la base source
 	if (bOk)

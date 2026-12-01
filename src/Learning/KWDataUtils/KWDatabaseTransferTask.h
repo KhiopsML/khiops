@@ -28,8 +28,8 @@ public:
 	///////////////////////////////////////////////////////////////////////////////
 	///// Implementation
 protected:
-	// Collecte des attributs de type relation non necessaires, que l'on peut passer en not loaded si les tables correspondantes
-	// ne sont pas specifiee dans la base en sortie
+	// Collecte les attributs relation inutiles pour la sortie, qui peuvent etre passes en not loaded.
+	// Les tables correspondantes ne sont pas specifiees dans la base cible.
 	void CollectRelationAttributesToUnload(const KWDatabase* targetDatabase, const KWClass* databaseClass,
 					       ObjectArray* oaAttributesToUnload) const;
 
