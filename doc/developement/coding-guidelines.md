@@ -89,6 +89,7 @@ Classes must have a comment describing its functions and services
 - Comments should explain the code's intent and structure well enough to give a quick understanding without reading every statement.
 - Every block of executable code separated from the preceding code by a blank line must start with a comment explaining the block's purpose. This does not apply to assertion lines.
 - Comments should clarify intent, assumptions, and non-obvious decisions rather than merely restating what the code does.
+- Describe the current behavior and contract, not the history of a change; place comments before the code they explain.
 
 Use two types of comments:
 

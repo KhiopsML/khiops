@@ -13,12 +13,13 @@ Before editing C++ code, consult the relevant sections of the [Khiops Coding Gui
 For module-specific architecture and naming, follow the [workspace instructions](../copilot-instructions.md) and nearby code.
 
 Prefer simple, readable designs over local patches: consider the surrounding control flow and data representation,
-use familiar and meaningful names, and avoid unnecessary conversions. Prefer a single exit when it improves clarity,
-but do not force it when it would make the code harder to read.
+use familiar and meaningful names, and avoid unnecessary conversions. Keep control-flow conditions explicit; avoid
+encoding state implicitly in loop termination or reused variables. Prefer a single exit when it improves clarity, but
+do not force it when it would make the code harder to read.
 
 ## Khiops-Specific Practices
 
-- Use the `Norm` contract macros (`require`, `ensure`, `assert`, `check`, and `cast`) for preconditions, postconditions, and runtime checks. Assertions are active in debug builds only.
+- Use the `Norm` contract macros (`require`, `ensure`, `assert`, `check`, and `cast`) for preconditions, postconditions, and runtime checks. Assertions are active in debug builds only; use them to state meaningful internal invariants, not instead of runtime handling of user or input errors.
 - Use `PLParallelTask` for parallel work; do not introduce threads. See `src/Parallel/doc/bibliotheque parallele.md` for its master/slave model and shared-variable rules.
 - For assertion failures or memory leaks, use a debug build and the breakpoint/debugging guidance in the [workspace instructions](../copilot-instructions.md).
 
