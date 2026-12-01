@@ -211,11 +211,15 @@ protected:
 	// Initialisation et terminaison d'un mapping physique
 	// en creant les driver de bases de donnees pour chaque mapping (bRead: true pour Read, false pour Write)
 	// Propagation recursive sur les sous-mapping de la composition
+	// En ecriture, un mapping peut etre traversable (MappedAttributeLoadIndex valide) sans avoir son propre
+	// fichier de sortie (GetDataTableDriver() == NULL), pour atteindre d'eventuels descendants exportes
 	void DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, KWClass* mappedClass, boolean bRead);
 	void DMTMPhysicalTerminateMapping(KWMTDatabaseMapping* mapping);
 
 	// Ouverture et fermeture d'une table de mapping
 	// Propagation recursive sur les sous-mapping de la composition
+	// En ecriture, seuls les mappings traversables sont parcourus, qu'ils aient ou non leur propre fichier
+	// (cf. DMTMPhysicalInitializeMapping)
 	boolean DMTMPhysicalOpenForRead(KWMTDatabaseMapping* mapping, const KWClass* kwcLogicalClass);
 	boolean DMTMPhysicalOpenForWrite(KWMTDatabaseMapping* mapping);
 	boolean DMTMPhysicalClose(KWMTDatabaseMapping* mapping);
@@ -230,6 +234,8 @@ protected:
 	// Lecture et ecriture dans une table de mapping
 	// Propagation recursive sur les sous-mapping de la composition
 	// Renvoie NULL (sans message) si interruption utilisateur
+	// En ecriture, seuls les mappings traversables sont parcourus, mais seuls ceux ayant leur propre fichier
+	// sont effectivement ecrits (cf. DMTMPhysicalInitializeMapping)
 	KWObject* DMTMPhysicalRead(KWMTDatabaseMapping* mapping);
 	void DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObject* kwoObject);
 

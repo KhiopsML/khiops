@@ -1791,6 +1791,7 @@ void KWMTDatabase::DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, K
 	KWDataTableDriver* mappedDataTableDriver;
 	KWMTDatabaseMapping* componentMapping;
 	int nDataPathAttributeNumber;
+	boolean bHasValidComponent;
 
 	require(mapping != NULL);
 	require(mappedClass != NULL);
@@ -1818,40 +1819,70 @@ void KWMTDatabase::DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, K
 	// Parametrage du mapping de la composition, si necessaire en lecture, toujours en ecriture
 	if (mappedClass->IsKeyLoaded() or not bRead)
 	{
-		assert(mapping->GetDataTableDriver() != NULL);
+		assert(not bRead or mapping->GetDataTableDriver() != NULL);
 		for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
 		{
 			componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
 			assert(componentMapping->GetDataPathAttributeNumber() == nDataPathAttributeNumber + 1);
 			assert(componentMapping->GetDataTableDriver() == NULL);
+			assert(not componentMapping->GetMappedAttributeLoadIndex().IsValid());
 
 			// Recherche de l'index de l'attribut mappe, s'il est present dans la classe physique
 			sAttributeName = componentMapping->GetDataPathAttributeNameAt(nDataPathAttributeNumber);
 			attribute = mappedClass->LookupAttribute(sAttributeName);
 			assert(attribute == NULL or attribute->GetClass() != NULL);
 
-			// Parametrage du mapping si base specifiee et si la classe mappe est indexable
-			if (componentMapping->GetDataTableName() != "" and attribute != NULL and
+			// Parametrage du mapping si la classe mappee est indexable; en ecriture, le fichier de cette
+			// table peut etre omis, pour permettre d'atteindre d'eventuels descendants exportes malgre tout
+			if ((not bRead or componentMapping->GetDataTableName() != "") and attribute != NULL and
 			    attribute->GetClass()->GetKeyAttributeNumber() > 0 and attribute->GetLoaded())
 			{
-				// Creation d'un driver de table ayant par defaut les memes caracteristiques que la base
-				// courante
-				assert(componentMapping->GetDataTableDriver() == NULL);
-				mappedDataTableDriver = CreateDataTableDriver(componentMapping);
-				componentMapping->SetDataTableDriver(mappedDataTableDriver);
-
-				// Specialisation du parametrage: c'est la classe physique qui est utilisee en lecture
 				assert(KWType::IsRelation(attribute->GetType()));
-				mappedDataTableDriver->SetClass(attribute->GetClass());
-				mappedDataTableDriver->SetDataTableName(componentMapping->GetDataTableName());
+
+				// Creation d'un driver de table si un fichier est specifie pour ce mapping,
+				// ayant par defaut les memes caracteristiques que la base courante
+				if (componentMapping->GetDataTableName() != "")
+				{
+					mappedDataTableDriver = CreateDataTableDriver(componentMapping);
+					componentMapping->SetDataTableDriver(mappedDataTableDriver);
+
+					// Specialisation du parametrage: attribute->GetClass() appartient au domaine de mappedClass,
+					// c'est-a-dire le domaine physique en lecture, le domaine des dictionnaires en ecriture
+					mappedDataTableDriver->SetClass(attribute->GetClass());
+					mappedDataTableDriver->SetDataTableName(componentMapping->GetDataTableName());
+				}
 
 				// Parametrage de l'attribut mappe
 				componentMapping->SetMappedAttributeLoadIndex(attribute->GetLoadIndex());
 				componentMapping->SetMappedAttributeType(attribute->GetType());
 
-				// Propagation aux sous-composants
+				// Propagation aux sous-composants, meme sans fichier de sortie pour ce mapping,
+				// pour atteindre d'eventuels descendants exportes
 				DMTMPhysicalInitializeMapping(componentMapping, attribute->GetClass(), bRead);
 			}
+		}
+
+		// En ecriture, si ce mapping n'a pas de fichier de sortie, elaguer sa branche si aucun de ses composants
+		// directs n'est valide. Comme ceux-ci viennent d'etre traites recursivement ci-dessus (parcours en
+		// post-ordre), leur validite resume deja toute leur propre sous-arborescence: un composant reste valide
+		// s'il a lui-meme un fichier de sortie, ou si l'un quelconque de ses descendants en a un
+		if (not bRead and nDataPathAttributeNumber > 0 and mapping->GetDataTableDriver() == NULL)
+		{
+			// Recherche d'au moins un composant valide
+			bHasValidComponent = false;
+			for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
+			{
+				componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
+				if (componentMapping->GetMappedAttributeLoadIndex().IsValid())
+				{
+					bHasValidComponent = true;
+					break;
+				}
+			}
+
+			// Elagage si aucun composant valide n'a ete trouve
+			if (not bHasValidComponent)
+				mapping->ResetMappedAttributeLoadIndex();
 		}
 	}
 }
@@ -1984,74 +2015,44 @@ boolean KWMTDatabase::DMTMPhysicalOpenForWrite(KWMTDatabaseMapping* mapping)
 {
 	boolean bOk;
 	KWMTDatabaseMapping* componentMapping;
+	KWDataTableDriver* mappedDataTableDriver;
 	int i;
-	ALString sAttributeName;
-	KWAttribute* physicalAttribute;
-	int nDataPathAttributeNumber;
 
 	require(mapping != NULL);
-	require(mapping->GetDataTableDriver() != NULL);
 
-	// Arret immediat si pas de fichier specifie
-	if (mapping->GetDataTableDriver()->GetDataTableName() == "")
-		return false;
-
-	// Recherche du nombre d'attributs dans le chemin de donnees du mapping
-	nDataPathAttributeNumber = mapping->GetDataPathAttributeNumber();
-
-	// Cas ou le mapping est un mapping de classe, sans chemin d'attributs
+	// Ouverture de la table si elle est specifiee
 	bOk = true;
-	if (nDataPathAttributeNumber == 0)
+	mappedDataTableDriver = mapping->GetDataTableDriver();
+	if (mappedDataTableDriver != NULL)
 	{
-		assert(mapping->GetDataPathAttributeNames() == "");
-		assert(mapping->GetClassName() == mapping->GetDataTableDriver()->GetClass()->GetName());
-		assert(not mapping->GetDataTableDriver()->IsOpenedForRead());
-		assert(not mapping->GetDataTableDriver()->IsOpenedForWrite());
-
-		// Ouverture de la table du mapping
-		bOk = mapping->GetDataTableDriver()->OpenForWrite();
-		mapping->CleanLastReadKey();
+		// Cas du mapping racine, dont le nom de fichier de sortie peut etre vide si l'utilisateur ne l'a pas
+		// renseigne: erreur utilisateur normale, d'ou un test et non une assertion. Pour un mapping secondaire,
+		// le driver n'est cree que si un nom est deja specifie (cf. DMTMPhysicalInitializeMapping): ce cas ne
+		// peut donc pas s'y produire
+		if (mappedDataTableDriver->GetDataTableName() == "")
+			bOk = false;
+		else
+		{
+			assert(not mappedDataTableDriver->IsOpenedForRead() and
+			       not mappedDataTableDriver->IsOpenedForWrite());
+			bOk = mappedDataTableDriver->OpenForWrite();
+			mapping->CleanLastReadKey();
+		}
 	}
 
-	// Ouverture des sous-bases
-	if (bOk)
+	// Parcours des composants traversables (MappedAttributeLoadIndex valide), meme sans fichier propre,
+	// pour ouvrir d'eventuels descendants exportes
+	for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
 	{
-		assert(mapping->GetDataTableDriver()->IsOpenedForWrite());
-
-		// Ouverture de chaque sous-table, meme si les cle ne sont pas chargee en memoire
-		// La semantique de l'ecriture et d'ecrire tout ce qui en Used
-		// Propagation aux mappings de la composition
-		for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
+		componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
+		if (componentMapping->GetMappedAttributeLoadIndex().IsValid())
 		{
-			componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
-
-			// Ouverture de la table du mapping composant
-			if (componentMapping->GetDataTableDriver() != NULL and
-			    componentMapping->GetDataTableDriver()->GetDataTableName() != "")
-			{
-				// Ouverture physique de la sous-base si necessaire
-				sAttributeName = componentMapping->GetDataPathAttributeNameAt(nDataPathAttributeNumber);
-				physicalAttribute =
-				    mapping->GetDataTableDriver()->GetClass()->LookupAttribute(sAttributeName);
-				if (physicalAttribute != NULL)
-				{
-					assert(KWType::IsRelation(physicalAttribute->GetType()));
-					assert(physicalAttribute->GetClass()->IsCompiled());
-					assert(componentMapping->GetDataTableDriver()->GetClass() ==
-					       physicalAttribute->GetClass());
-
-					// Ouverture de la sous-table
-					componentMapping->GetDataTableDriver()->OpenForWrite();
-					bOk = bOk and componentMapping->GetDataTableDriver()->IsOpenedForWrite();
-
-					// Propagation si ok
-					if (bOk)
-						bOk = DMTMPhysicalOpenForWrite(componentMapping);
-					// Arret sinon
-					else
-						break;
-				}
-			}
+			// Un mapping secondaire ayant un driver a necessairement un nom de fichier deja specifie
+			assert(componentMapping->GetDataTableDriver() == NULL or
+			       componentMapping->GetDataTableDriver()->GetDataTableName() != "");
+			bOk = DMTMPhysicalOpenForWrite(componentMapping);
+			if (not bOk)
+				break;
 		}
 	}
 	return bOk;
@@ -2501,27 +2502,25 @@ void KWMTDatabase::DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObjec
 	require(mapping != NULL);
 	require(kwoObject != NULL);
 
-	// Ecriture d'un enregistrement de la table principale
-	mapping->GetDataTableDriver()->Write(kwoObject);
+	// Ecriture uniquement si un fichier est associe au mapping
+	mappedDataTableDriver = mapping->GetDataTableDriver();
+	if (mappedDataTableDriver != NULL)
+	{
+		assert(mappedDataTableDriver->IsOpenedForWrite());
+		mappedDataTableDriver->Write(kwoObject);
+		if (not bIsError)
+			mappedDataTableDriver->SetUsedRecordNumber(mappedDataTableDriver->GetUsedRecordNumber() + 1);
+		bIsError = bIsError or mappedDataTableDriver->IsError();
+	}
 
-	// Incrementation du compteur d'objet utilise au niveau physique
-	if (not bIsError)
-		mapping->GetDataTableDriver()->SetUsedRecordNumber(
-		    mapping->GetDataTableDriver()->GetUsedRecordNumber() + 1);
-
-	// Positionnement du flag d'erreur
-	bIsError = bIsError or mapping->GetDataTableDriver()->IsError();
-
-	// Parcours des mappings de la composition  pour completer l'ecriture de l'objet, meme si les cle
-	// ne sont pas chargee en memoire
+	// Parcours des composants traversables (MappedAttributeLoadIndex valide), meme sans fichier pour cette
+	// table intermediaire, pour ecrire d'eventuels descendants exportes
 	for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
 	{
 		componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
 
 		// Ecriture si necessaire
-		mappedDataTableDriver = componentMapping->GetDataTableDriver();
-		if (mappedDataTableDriver != NULL and mappedDataTableDriver->GetDataTableName() != "" and
-		    mappedDataTableDriver->IsOpenedForWrite())
+		if (componentMapping->GetMappedAttributeLoadIndex().IsValid())
 		{
 			// Ecriture de l'attribut mappe
 			if (componentMapping->GetMappedAttributeType() == KWType::Object)

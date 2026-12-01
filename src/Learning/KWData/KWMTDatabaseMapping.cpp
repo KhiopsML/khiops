@@ -111,14 +111,13 @@ boolean KWMTDatabaseMappingManager::CheckPartially(boolean bWriteOnly) const
 	ObjectDictionary odDataTableNames;
 	KWMTDatabaseMapping* mapping;
 	int nMapping;
-	ALString sAttributeName;
-	KWMTDatabaseMapping parentMapping;
-	const KWMTDatabaseMapping* checkMapping;
 
 	// Methode ancetre
 	bOk = Check();
 
 	// Specialisation en verifiant la validite des specification des tables
+	// Remarque : une table secondaire renseignee sans que sa table parente le soit est une specification valide,
+	// le chemin de donnees restant entierement utilise (cf. KWDataPath::IsTerminalAttributeUsed)
 	if (bOk)
 	{
 		// Verification de la table de mapping
@@ -145,29 +144,6 @@ boolean KWMTDatabaseMappingManager::CheckPartially(boolean bWriteOnly) const
 				bOk = false;
 				AddError("Data path " + mapping->GetObjectLabel() + " : External data table " +
 					 mapping->GetDataTableName() + " should not be specified for output database");
-			}
-
-			// En mode ecriture, si une table secondaire non externe est renseignee, sa table parente doit l'etre egalement
-			// En theorie, on pourrait developper du code pour autoriser ce type de specification, mais le rapport cout/benefice
-			// est tres peu favorable pour cas cas d'usage marginal
-			if (bWriteOnly and mapping->GetDataTableName() != "" and not mapping->GetExternalTable() and
-			    mapping->GetAttributeNames()->GetSize() > 0)
-			{
-				// Recherche du mapping parent
-				parentMapping.CopyFrom(mapping);
-				parentMapping.GetAttributeNames()->SetSize(mapping->GetAttributeNames()->GetSize() - 1);
-				checkMapping = LookupMapping(parentMapping.GetDataPath());
-
-				// Verification dans le cas valide que ce mapping a egalement un nom de table specifie
-				if (checkMapping != NULL and checkMapping->GetDataTableName() == "")
-				{
-					bOk = false;
-					AddError("Data path " + mapping->GetObjectLabel() + " : data table " +
-						 mapping->GetDataTableName() +
-						 " cannot be specified without a data table being specified for its "
-						 "owner table (data path " +
-						 parentMapping.GetDataPath() + ")");
-				}
 			}
 		}
 	}
