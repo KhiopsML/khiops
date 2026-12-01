@@ -10,10 +10,10 @@ import collect_stat_io as csio
 # mvs.memory_stats_visualizer("./AdultSample/KhiopsMemoryStats.log", "Memory", save_as_html=True)
 # mvs.memory_stats_visualizer("./AdultParallelSample/KhiopsMemoryStats.log", "Memory", save_as_html=True)
 
-# Build a summary text file with stats per task
+# Build a tab-separated summary CSV file with stats per task
 # cspt.collect_stats_by_task("./AdultSample/KhiopsMemoryStats.log")
 # cspt.collect_stats_by_task("./AdultParallelSample/KhiopsMemoryStats.log")
 
-# Build a summary Excel file with IO stats per task
+# Build CSV files with IO stats per task
 # csio.compute_and_write_aggregates("./AdultSample/KhiopsMemoryStats.log")
 # csio.compute_and_write_aggregates("./AdultParallelSample/KhiopsMemoryStats.log")

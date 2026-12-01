@@ -50,8 +50,15 @@ kht_test ..\LearningTest\TestKhiops\Standard\Adult r -p 6
 Once the logs are available, the memory stats visualizer python scripts can be used to
 produce synthetic visualization and summaries of the logs:
 - memory_stats_visualizer: build a synthetic visualization of the logs and open it in a browers
-- collect_stats_by_task: build a summary text file with stats per task
-- compute_and_write_aggregates: build a summary Excel file with I/O stats per task
+- collect_stats_by_task: build a tab-separated `.csv` summary file with stats per task
+- compute_and_write_aggregates: build one CSV file per I/O statistics table
+
+All CSV exports use tabs as field separators and commas as decimal separators.
+Numeric CSV values retain their full precision.
+The per-task summary reports `N/A` for memory counters that are not present in the logs.
+The absolute path of each generated file is printed to the console.
+I/O statistics are written to four files: `.all_stats.csv` and one
+`.aggregate_stats_group_by_*.csv` file for each aggregation.
 
 See sample.py for an example of the use of each python script.
 

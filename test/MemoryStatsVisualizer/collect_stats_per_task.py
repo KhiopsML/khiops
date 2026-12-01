@@ -3,6 +3,7 @@
 # at https://spdx.org/licenses/BSD-3-Clause-Clear.html or see the "LICENSE" file for more details.
 
 import argparse
+import csv
 import os
 import re
 import pandas as pd
@@ -107,23 +108,11 @@ def collect_stats_by_task(file_name):
         WRITE_TIME,
         READ,
         WRITE,
+        _,
         ALLOC,
         GRANTED,
         NAME,
-    ) = (
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-    )  # Keys for tuple fields in annotation families
+    ) = range(13)
     stats_field_labels = [
         "Id",
         "Slaves",
@@ -141,6 +130,16 @@ def collect_stats_by_task(file_name):
     ]
     stats_field_number = len(stats_field_labels)
 
+    def counter_delta(counter, end_index, start_index):
+        """Return a counter delta, or N/A when its values are unavailable."""
+        if counter is None:
+            return "N/A"
+        start_value = counter[start_index]
+        end_value = counter[end_index]
+        if pd.isna(start_value) or pd.isna(end_value):
+            return "N/A"
+        return end_value - start_value
+
     # Count number of process, based on existing file with slave extensions
     process_number = utils.get_process_number(file_name)
 
@@ -153,8 +152,8 @@ def collect_stats_by_task(file_name):
         # Read data file
         data = pd.read_csv(process_file_name, delimiter="\t")
         data_time = data["Time"]
-        data_total_alloc = data["Total alloc"]
-        data_total_granted = data["Total granted size"]
+        data_total_alloc = data.get("Total alloc")
+        data_total_granted = data.get("Total granted size")
         data_label = data["Label"]
         stats_size = len(data_time)
         # Collect stats per task
@@ -189,10 +188,12 @@ def collect_stats_by_task(file_name):
                                 total_read_number,
                                 total_write_number,
                                 total_get_file_size_number,
-                                data_total_alloc[i]
-                                - data_total_alloc[inter_task_start_index],
-                                data_total_granted[i]
-                                - data_total_granted[inter_task_start_index],
+                                counter_delta(
+                                    data_total_alloc, i, inter_task_start_index
+                                ),
+                                counter_delta(
+                                    data_total_granted, i, inter_task_start_index
+                                ),
                                 " Inter task " + str(inter_task_index),
                             ]
                         )
@@ -221,8 +222,8 @@ def collect_stats_by_task(file_name):
                             total_read_number,
                             total_write_number,
                             total_get_file_size_number,
-                            data_total_alloc[i] - data_total_alloc[start_index],
-                            data_total_granted[i] - data_total_granted[start_index],
+                            counter_delta(data_total_alloc, i, start_index),
+                            counter_delta(data_total_granted, i, start_index),
                             task_name,
                         ]
                     )
@@ -275,6 +276,12 @@ def collect_stats_by_task(file_name):
                         task_stats[i], str
                     ):
                         overall_stats[i] = overall_stats[i] + task_stats[i]
+            for counter_index in (ALLOC, GRANTED):
+                if any(
+                    isinstance(task_stats[counter_index], str)
+                    for task_stats in process_tasks
+                ):
+                    overall_stats[counter_index] = "N/A"
             overall_stats[SLAVES] = process_tasks[0][SLAVES]
             overall_stats[START] = process_tasks[0][START]
             process_tasks.append(overall_stats)
@@ -324,7 +331,12 @@ def collect_stats_by_task(file_name):
             all_slaves = master_process_tasks_all_slaves[i]
             for slave_task in all_slaves:
                 for n in range(stats_field_number):
-                    if not isinstance(total_stats[n], str):
+                    if n in (ALLOC, GRANTED) and (
+                        isinstance(total_stats[n], str)
+                        or isinstance(slave_task[n], str)
+                    ):
+                        total_stats[n] = "N/A"
+                    elif not isinstance(total_stats[n], str):
                         total_stats[n] += slave_task[n]
             total_stats[ID] = "Total"
             total_stats[START] = master_task[START]
@@ -340,7 +352,11 @@ def collect_stats_by_task(file_name):
             all_slaves = master_process_tasks_all_slaves[i]
             for slave_task in all_slaves:
                 for n in range(stats_field_number):
-                    if not isinstance(mean_stats[n], str):
+                    if n in (ALLOC, GRANTED) and (
+                        isinstance(mean_stats[n], str) or isinstance(slave_task[n], str)
+                    ):
+                        mean_stats[n] = "N/A"
+                    elif not isinstance(mean_stats[n], str):
                         mean_stats[n] += slave_task[n]
             for n in range(stats_field_number):
                 if not isinstance(mean_stats[n], str):
@@ -349,38 +365,14 @@ def collect_stats_by_task(file_name):
             mean_stats[START] = master_task[START]
 
     # Display collected stats
-    stats_file_name = os.path.splitext(file_name)[0] + ".Summary.txt"
-    print("Save stats summary file file " + stats_file_name)
-    file_stats = open(stats_file_name, "w")
-    title = ""
-    for i in range(stats_field_number):
-        if i > 0:
-            title += "\t"
-        title += stats_field_labels[i]
-    # print(title)
-    file_stats.write(title + "\n")
-    for process_id in range(len(all_processes_tasks)):
-        process_tasks = all_processes_tasks[process_id]
-        for p in range(len(process_tasks)):
-            task_stats = process_tasks[p]
-            line = ""
-            file_line = ""
-            for i in range(stats_field_number):
-                if i > 0:
-                    line += "\t"
-                    file_line += "\t"
-                if isinstance(task_stats[i], str):
-                    line += task_stats[i]
-                elif task_stats[i] >= 100000:
-                    line += "%.1E" % task_stats[i]
-                elif task_stats[i] > int(task_stats[i]):
-                    line += "%.1f" % task_stats[i]
-                else:
-                    line += str(task_stats[i])
-                file_line += str(task_stats[i])
-            # print(line)
-            file_stats.write(file_line + "\n")
-    file_stats.close()
+    stats_file_path = os.path.abspath(os.path.splitext(file_name)[0] + ".Summary.csv")
+    print("Save stats summary file " + stats_file_path)
+    with open(stats_file_path, "w", newline="", encoding="utf-8") as file_stats:
+        writer = csv.writer(file_stats, delimiter=utils.CSV_FIELD_SEPARATOR)
+        writer.writerow(stats_field_labels)
+        for process_tasks in all_processes_tasks:
+            for task_stats in process_tasks:
+                writer.writerow([utils.format_csv_value(value) for value in task_stats])
 
 
 if __name__ == "__main__":
