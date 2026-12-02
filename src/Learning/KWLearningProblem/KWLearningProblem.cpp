@@ -527,7 +527,7 @@ boolean KWLearningProblem::BuildConstructedClass(KWLearningSpec* learningSpec, K
 	check(kwcClass);
 	assert(kwcClass == KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName()));
 
-	// Parametrage des noms interpretables, commune a tous les types de construction de variable
+	// Parametrage des noms interpretables, commun a tous les types de construction de variable
 	GetAnalysisSpec()
 	    ->GetModelingSpec()
 	    ->GetAttributeConstructionSpec()
@@ -577,8 +577,8 @@ boolean KWLearningProblem::BuildConstructedClass(KWLearningSpec* learningSpec, K
 				multiTableFeatureConstruction.RemoveConstructedClass();
 
 				// Il peut y avoir des cas ou aucune variable n'a ete effectivement construite, en
-				// raison par exemple de variables existantes avec meme regle de derivation Dans ce cas,
-				// ou restitue les couts initiaux
+				// raison par exemple de variables existantes avec meme regle de derivation. Dans ce cas,
+				// on restitue les couts initiaux
 				assert(constructedClass->GetAttributeNumber() >= kwcClass->GetAttributeNumber());
 				if (constructedClass->GetAttributeNumber() == kwcClass->GetAttributeNumber())
 				{

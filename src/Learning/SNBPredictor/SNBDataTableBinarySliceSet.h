@@ -368,7 +368,7 @@ public:
 	// Reordonnancement de facon aleatoire les attributs de la table
 	void Shuffle();
 
-	// Restoration de l'ordre initial des attributs
+	// Restauration de l'ordre initial des attributs
 	void Restore();
 
 	// Verification d'integrite
@@ -747,7 +747,7 @@ public:
 	// Reordonnancement de facon aleatoire les attributs de la table
 	void ShuffleRandomAttributeIterator();
 
-	// Restoration de l'ordre initial des attributs
+	// Restauration de l'ordre initial des attributs
 	void RestoreRandomAttributeIterator();
 
 	////////////////////////////////////////////////
