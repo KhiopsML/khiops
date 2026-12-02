@@ -198,7 +198,7 @@ boolean KWClassStats::ComputeStats()
 		// Controles additionnels
 		if (bOk)
 		{
-			// Warning si valeur cible specififie inexistante le cas categoriel
+			// Warning si valeur cible specifiee inexistante dans le cas categoriel
 			if (GetTargetAttributeType() == KWType::Symbol and GetMainTargetModality() != Symbol() and
 			    GetMainTargetModalityIndex() == -1)
 			{
@@ -271,7 +271,7 @@ boolean KWClassStats::ComputeStats()
 			bOk = false;
 	}
 
-	// Decoupage des donnees analyses en tranches de variables
+	// Decoupage des donnees analysees en tranches de variables
 	bOk = bOk and not TaskProgression::IsInterruptionRequested();
 	if (bOk)
 	{
@@ -305,10 +305,10 @@ boolean KWClassStats::ComputeStats()
 				attributeStats =
 				    cast(KWAttributeStats*, odUnivariateAttributeStats.Lookup(attribute->GetName()));
 
-				// Memorisation du resultats de preparation
+				// Memorisation du resultat de preparation
 				if (attributeStats != NULL)
 				{
-					// Rangement dans le tableau dedies pour les variables de type texte
+					// Rangement dans le tableau dedie pour les variables de type texte
 					if (GetTextConstructionSpec()->Lookup(attribute->GetName()) != NULL)
 					{
 						assert(GetTextConstructionSpec()->Lookup(attribute->GetName()) ==
@@ -342,7 +342,7 @@ boolean KWClassStats::ComputeStats()
 	{
 		AddSimpleMessage("Evaluation of variable pairs");
 
-		// Prise en compte de couts de selection basiques pour les attributs utilisable pour les paires,
+		// Prise en compte de couts de selection basiques pour les attributs utilisables pour les paires,
 		// qui peuvent utiliser les variables de type texte
 		UseUnivariateBasicSelectionCosts(true);
 
@@ -356,7 +356,7 @@ boolean KWClassStats::ComputeStats()
 		assert(oaAllPreparedStats.GetSize() ==
 		       oaAttributeStats.GetSize() + +oaTextAttributeStats.GetSize() + oaAttributePairStats.GetSize());
 
-		// Restoration des couts de selection standards
+		// Restauration des couts de selection standards
 		RestoreUnivariateSelectionCosts(true);
 	}
 
@@ -374,7 +374,7 @@ boolean KWClassStats::ComputeStats()
 	{
 		ObjectArray oaOutputAttributeStats;
 
-		// Prise en compte de couts de selection basiques pour les attributs utilisable pour les arbres,
+		// Prise en compte de couts de selection basiques pour les attributs utilisables pour les arbres,
 		// selon ce qui est specifie dans les learningSpec
 		UseUnivariateBasicSelectionCosts(GetLearningSpec()->GetTextConstructionUsedByTrees());
 
@@ -384,7 +384,7 @@ boolean KWClassStats::ComputeStats()
 		assert(attributeTreeConstructionTask == NULL);
 		attributeTreeConstructionTask = KDDataPreparationAttributeCreationTask::CloneGlobalCreationTask();
 
-		// Parametrage du classStas, ce qui permettra au rapports des arbres de filtrer si necessaire
+		// Parametrage du classStas, ce qui permettra au rapport des arbres de filtrer si necessaire
 		// les arbres selectionnes par les predicteurs
 		attributeTreeConstructionTask->SetClassStats(this);
 
@@ -402,7 +402,7 @@ boolean KWClassStats::ComputeStats()
 		// Enregistrement des preparations d'attributs si ok
 		if (bOk)
 		{
-			// Memorisation des preparations, sans les memoriser avec les preparations univaries
+			// Memorisation des preparations, sans les memoriser avec les preparations univariees
 			// Cela a l'avantage de garder un rapport de preparation univarie plus propre
 			oaTreeAttributeStats.CopyFrom(&oaOutputAttributeStats);
 			oaAllPreparedStats.InsertObjectArrayAt(oaAllPreparedStats.GetSize(), &oaOutputAttributeStats);
@@ -411,7 +411,7 @@ boolean KWClassStats::ComputeStats()
 				   oaTreeAttributeStats.GetSize() + oaAttributePairStats.GetSize());
 		}
 
-		// Restoration des couts de selection standards
+		// Restauration des couts de selection standards
 		RestoreUnivariateSelectionCosts(GetLearningSpec()->GetTextConstructionUsedByTrees());
 	}
 
@@ -423,14 +423,14 @@ boolean KWClassStats::ComputeStats()
 		AddSimpleMessage(sTmp + "Data preparation time: " + SecondsToString(timerTotal.GetElapsedTime()));
 	else
 	{
-		// Message differents selon le type d'erreur
+		// Messages differents selon le type d'erreur
 		if (TaskProgression::IsInterruptionRequested())
 			AddSimpleMessage(sTmp + "Data preparation interrupted by user after " +
 					 SecondsToString(timerTotal.GetElapsedTime()));
 		else
 		{
 			// Message d'erreur synthetique, sauf dans le cas particulier de la regression s'il s'agit
-			// d'un probleme de valeurs cibles manquante
+			// d'un probleme de valeurs cibles manquantes
 			if (not(GetTargetAttributeType() == KWType::Continuous and
 				GetLearningSpec()->IsTargetStatsComputed() and
 				cast(KWDescriptiveContinuousStats*, GetTargetDescriptiveStats())
@@ -604,7 +604,7 @@ int KWClassStats::GetUsedAttributeNumberForType(int nType) const
 	// Cas d'un attribut de type simple: on se base sur les attributs evalues
 	// On s'adapte ainsi a la variante de creation des arbres, qui sont soit
 	// traites a part (mode standard), soit integres au rapport de preparation
-	// (mode  experet des forets d'arbre)
+	// (mode  expert des forets d'arbre)
 	if (KWType::IsSimple(nType))
 	{
 		// Parcours des attributs evalues

@@ -57,7 +57,7 @@ boolean KDTextFeatureConstruction::ConstructTextFeatures(KWClass* kwcClass, int 
 	timerConstruction.Start();
 
 	// Collecte de tous les attributs derives existants
-	// On utilise l'objet mainClassCompliantRules uniquement pour ses service des gestion des attributs derives
+	// On utilise l'objet mainClassCompliantRules uniquement pour ses services de gestion des attributs derives
 	// existants
 	InitializeMainClassConstructedAttributesAndBlocks(&mainClassCompliantRules, kwcClass);
 	if (bTrace)
@@ -122,12 +122,12 @@ boolean KDTextFeatureConstruction::ConstructTextFeatures(KWClass* kwcClass, int 
 					 SecondsToString(timerConstruction.GetElapsedTime()) + " (" +
 					 IntToString(nConstructedVariableNumber) + " " + GetTextFeatures() + ")");
 		}
-		// Cas ou il n'y a pas assez de tokens dan pour construire toutes les variables demandees: message
+		// Cas ou il n'y a pas assez de tokens pour construire toutes les variables demandees: message
 		// informatif
-		//  - ce cas peu arriver avec un seul texte n'ayant pas assez de tokens: on a fait le maximum
+		//  - ce cas peut arriver avec un seul texte n'ayant pas assez de tokens: on a fait le maximum
 		//  - dans le cas de plusieurs textes, il se peut qu'un des textes soit "sature",  au maximum de ses
 		//  tokens presents
-		//     - on aurait pu genere d'avantage de variables pour les textes non satures
+		//     - on aurait pu generer davantage de variables pour les textes non satures
 		//     - traitement non retenu pour les raison suivantes:
 		//        - complexe a traiter, car plusieurs passes sont potentiellement necessaires
 		//        - potentiellement non scalable, car il faudrait demander a priori a collecter un grand nombre
