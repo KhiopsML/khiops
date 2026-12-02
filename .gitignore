@@ -9,6 +9,8 @@
 
 # OpenSpec (local experimentation)
 /openspec/
+/.agents/skills/openspec*/
+/.agents/skills/.openspec-target
 /.github/skills/openspec-*/
 /.github/skills/opsx-*/
 /.github/prompts/opsx-*.prompt.md
