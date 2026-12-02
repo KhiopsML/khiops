@@ -13,6 +13,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import normGUI.engine.GUIObject;
 import normGUI.engine.GUIStringElement;
 
 /**
@@ -42,7 +43,8 @@ public class GUIStringElementRadioButton extends GUIStringElement
                         for (int i = 0; i < params.length; i++) {
                                 button = new JRadioButton(params[i]);
                                 button.setActionCommand(params[i]);
-                                button.setMargin(new Insets(2, 0, 2, 2));
+                                button.setMargin(
+                                  GUIObject.getUIInsets("Norm.radioButton.margin", new Insets(2, 0, 2, 2)));
                                 button.setEnabled(getEditable());
                                 setComponentHelpText(button);
                                 setComponentPreferredSize(button, 10);

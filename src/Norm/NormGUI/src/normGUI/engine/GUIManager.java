@@ -159,6 +159,11 @@ public class GUIManager
                                 java.lang.reflect.Method registerCustomDefaultsSourceMethod =
                                   flatLafClass.getMethod("registerCustomDefaultsSource", String.class);
                                 registerCustomDefaultsSourceMethod.invoke(null, "images");
+                                // Marges compactes sur les ecrans de faibles resolutions
+                                // getScreenSize() renvoie la résolution logique. Un 1080p à 125 % donne 1536x864,
+                                // donc SMALL
+                                registerCustomDefaultsSourceMethod.invoke(
+                                  null, "normGUI.themes." + GUIObject.getScreenSize().name().toLowerCase(Locale.ROOT));
                         } catch (Throwable ignored) {
                                 // Ignorer les erreurs lors de l'enregistrement des sources de valeurs par defaut
                                 // personnalisees

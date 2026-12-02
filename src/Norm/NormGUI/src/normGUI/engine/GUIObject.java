@@ -9,6 +9,7 @@ import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.Image;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -17,6 +18,7 @@ import java.net.URL;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JTextField;
+import javax.swing.UIManager;
 
 /**
  * Definit un objet d'interface
@@ -28,6 +30,19 @@ public abstract class GUIObject
          * Mode debug
          */
         public static boolean debug = false;
+
+        /*
+         * Gestion de la taille de l'ecran
+         * Detecte la taille de l'ecran (LARGE, MEDIUM, SMALL) en fonction de la resolution logique
+         */
+        public enum ScreenSize
+        {
+                LARGE,
+                MEDIUM,
+                SMALL
+        }
+
+        private static final ScreenSize screenSize = detectScreenSize();
 
         static { GUIManager.initialize(); }
 
@@ -371,6 +386,52 @@ public abstract class GUIObject
                 charWidth =
                   (int)(textFieldMN.getPreferredSize().getWidth() - textFieldEmpty.getPreferredSize().getWidth()) / 2;
                 return nCharNumber * charWidth + 2;
+        }
+
+        /**
+         * Renvoie la taille de l'ecran courant (LARGE, MEDIUM, SMALL) en fonction de la resolution logique
+         */
+        public static ScreenSize getScreenSize() { return screenSize; }
+
+        /**
+         * Detecte la taille de l'ecran (LARGE, MEDIUM, SMALL) en fonction de la resolution logique
+         */
+        private static ScreenSize detectScreenSize()
+        {
+                Dimension screenDimension = Toolkit.getDefaultToolkit().getScreenSize();
+                if (screenDimension.width > 1920 && screenDimension.height > 1080)
+                        return ScreenSize.LARGE;
+                if (screenDimension.width > 1280 && screenDimension.height > 1024)
+                        return ScreenSize.MEDIUM;
+                return ScreenSize.SMALL;
+        }
+
+        /**
+         * Renvoie les marges d'un composant UI en fonction de la clef fournie.
+         */
+        static public Insets getUIInsets(String key, Insets fallback)
+        {
+                Insets insets = UIManager.getInsets(key);
+                return insets == null ? fallback : insets;
+        }
+
+        /**
+         * Renvoie un entier de l'UIManager en fonction de la clef fournie.
+         */
+        static public int getUIInt(String key, int fallback)
+        {
+                Object value = UIManager.get(key);
+                return value instanceof Integer ? (Integer)value : fallback;
+        }
+
+        /**
+         * Cree une bordure vide en fonction de la clef UI et des marges de repli.
+         */
+        static public javax.swing.border.Border createEmptyBorder(String key, Insets fallback)
+        {
+                Insets insets = getUIInsets(key, fallback);
+                return javax.swing.BorderFactory.createEmptyBorder(
+                  insets.top, insets.left, insets.bottom, insets.right);
         }
 
         /**

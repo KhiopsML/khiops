@@ -20,8 +20,12 @@ if(BUILD_JARS)
     "norm"
     JAVA_FILES
     ${norm_java_files}
-    NAMESPACE
-    "images"
+    LARGE_THEME
+    "NormGUI/src/normGUI/themes/large/FlatArcOrangeIJTheme.properties"
+    MEDIUM_THEME
+    "NormGUI/src/normGUI/themes/medium/FlatArcOrangeIJTheme.properties"
+    SMALL_THEME
+    "NormGUI/src/normGUI/themes/small/FlatArcOrangeIJTheme.properties"
     IMAGES
     "NormGUI/theme/FlatLaf.properties"
     "NormGUI/theme/FlatArcOrangeIJTheme.properties"

@@ -14,6 +14,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import normGUI.engine.GUIIntElement;
+import normGUI.engine.GUIObject;
 
 /**
  * Represente l'element graphique correspondant au style RadioButton. Affichage
@@ -43,7 +44,8 @@ public class GUIIntElementRadioButton extends GUIIntElement
                         for (int i = 0; i < params.length; i++) {
                                 button = new JRadioButton(params[i]);
                                 button.setActionCommand(params[i]);
-                                button.setMargin(new Insets(2, 0, 2, 2));
+                                button.setMargin(
+                                  GUIObject.getUIInsets("Norm.radioButton.margin", new Insets(2, 0, 2, 2)));
                                 button.setEnabled(getEditable());
                                 setComponentHelpText(button);
                                 setComponentPreferredSize(button, 10);
