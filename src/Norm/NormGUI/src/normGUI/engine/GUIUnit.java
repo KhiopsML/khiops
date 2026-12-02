@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Hashtable;
 import java.util.Stack;
 import java.util.Vector;
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -38,6 +39,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
 /**
  * Definit une unite d'interface. Une unite d'interface peut etre une fiche ou
@@ -311,10 +313,14 @@ import javax.swing.SwingUtilities;
                                                          guiAction.getParameters() + ") exception execute");
                                         }
 
-                                        // On rend la fenetre active a nouveau
-                                        stopModal(guiAction);
-
-                                        bActionRunning = false;
+                                        // La restauration des composants et des menus natifs doit se faire dans l'EDT
+                                        SwingUtilities.invokeLater(new Runnable() {
+                                                public void run()
+                                                {
+                                                        stopModal(guiAction);
+                                                        bActionRunning = false;
+                                                }
+                                        });
                                 }
                         };
 
@@ -485,8 +491,22 @@ import javax.swing.SwingUtilities;
         {
                 if (getMenuBar() == null)
                         return;
-                else
-                        frame.setJMenuBar(menuBar);
+
+                frame.setJMenuBar(menuBar);
+
+                // Sur macOS, AWT est embarque (NSApp cree cote C++) et ignore apple.laf.useScreenMenuBar:
+                // on installe directement la barre de menu native de l'ecran
+                if (System.getProperty("os.name").startsWith("Mac")) {
+                        try {
+                                Class<?> screenMenuBarClass = Class.forName("com.apple.laf.ScreenMenuBar");
+                                frame.setMenuBar((java.awt.MenuBar)screenMenuBarClass.getConstructor(JMenuBar.class)
+                                                   .newInstance(menuBar));
+                                menuBar.setPreferredSize(new Dimension(0, 0));
+                                return;
+                        } catch (Exception | LinkageError e) {
+                                addTrace("Screen menu bar unavailable: " + e);
+                        }
+                }
         }
 
         /**
@@ -657,6 +677,28 @@ import javax.swing.SwingUtilities;
                 addField(guiStringElement);
         }
 
+        protected JPanel createActionPanel()
+        {
+                JPanel actionPanel = new JPanel();
+
+                // Couleur de fond a blanc
+                Color background = UIManager.getColor("Component.background");
+                if (background == null)
+                        background = actionPanel.getBackground();
+
+                // Couleur de bordure
+                Color borderColor = UIManager.getColor("Component.borderColor");
+                if (borderColor == null)
+                        borderColor = background.darker();
+                actionPanel.setBackground(background);
+
+                // Bordure Top du panneau d'action
+                actionPanel.setBorder(
+                  BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, borderColor),
+                                                     BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+                return actionPanel;
+        }
+
         protected void addToolBar()
         {
 
@@ -664,7 +706,7 @@ import javax.swing.SwingUtilities;
                         return;
 
                 // Creation des panneaux
-                JPanel southPanel = new JPanel();
+                JPanel southPanel = createActionPanel();
 
                 // Creation des boutons action
                 for (int i = 0; i < getActionCount(); i++) {
@@ -697,7 +739,8 @@ import javax.swing.SwingUtilities;
                 }
 
                 // Ajout du panneau a la fenetre
-                frame.getContentPane().add(southPanel, BorderLayout.SOUTH);
+                if (southPanel.getComponentCount() > 0)
+                        frame.getContentPane().add(southPanel, BorderLayout.SOUTH);
         }
 
         /**
@@ -1494,13 +1537,17 @@ import javax.swing.SwingUtilities;
          * Parametrage de l'etat enable d'un Frame et de son contenu, de facon a
          * permettre l'acces au menu systeme (iconiser, maximiser...) L'etat de la Frame
          * est propage recursivement a tout son contenu, sauf a la frame elle-meme (son
-         * parametrage simple se propage aux menus systemes) et aux exceptions
+         * parametrage simple se propage aux menus systemes) et aux exceptions.
+         * Avec une barre native, seuls les items sont desactives, pas les menus qui les contiennent.
          */
-        void setDescendantsEnabled(Component c, boolean value, Hashtable<Component, Component> exceptionComponents)
+        void setDescendantsEnabled(Component c,
+                                   boolean value,
+                                   Hashtable<Component, Component> exceptionComponents,
+                                   boolean nativeMenuBar)
         {
                 if (c == null)
                         return;
-                if (!(c instanceof JFrame)) {
+                if (!(c instanceof JFrame) && !(nativeMenuBar && (c instanceof JMenuBar || c instanceof JMenu))) {
                         if (!exceptionComponents.containsKey(c)) {
                                 c.setEnabled(value);
                         }
@@ -1508,9 +1555,10 @@ import javax.swing.SwingUtilities;
                 // On propage aux composants des containers, sauf ceux des tables, qui sont
                 // geres de facon dynamique
                 if (c instanceof Container && !(c instanceof GUITable)) {
-                        Component[] kids = ((Container)c).getComponents();
+                        Component[] kids = nativeMenuBar && c instanceof JMenu ? ((JMenu)c).getMenuComponents()
+                                                                               : ((Container)c).getComponents();
                         for (int i = 0; i < kids.length; i++)
-                                setDescendantsEnabled(kids[i], value, exceptionComponents);
+                                setDescendantsEnabled(kids[i], value, exceptionComponents, nativeMenuBar);
                 }
         }
 
@@ -1518,7 +1566,9 @@ import javax.swing.SwingUtilities;
          * Recherche de tous les descendants disable Permet de memoriser les composants
          * initialement disable, pour restituer leur etat initial
          */
-        void searchAllDisabledComponents(Component c, Hashtable<Component, Component> disabledComponents)
+        void searchAllDisabledComponents(Component c,
+                                         Hashtable<Component, Component> disabledComponents,
+                                         boolean nativeMenuBar)
         {
                 if (c == null)
                         return;
@@ -1529,9 +1579,10 @@ import javax.swing.SwingUtilities;
                 // On propage aux composants des containers, sauf ceux des tables, qui sont
                 // geres de facon dynamique
                 if (c instanceof Container && !(c instanceof GUITable)) {
-                        Component[] kids = ((Container)c).getComponents();
+                        Component[] kids = nativeMenuBar && c instanceof JMenu ? ((JMenu)c).getMenuComponents()
+                                                                               : ((Container)c).getComponents();
                         for (int i = 0; i < kids.length; i++)
-                                searchAllDisabledComponents(kids[i], disabledComponents);
+                                searchAllDisabledComponents(kids[i], disabledComponents, nativeMenuBar);
                 }
         }
 
@@ -1607,10 +1658,11 @@ import javax.swing.SwingUtilities;
                 // On cherche les composants initialement disabled pour les remettre dans le
                 // meme etat
                 currentDisabledComponents = new Hashtable<Component, Component>();
-                searchAllDisabledComponents(currentFrame, currentDisabledComponents);
+                searchAllDisabledComponents(currentFrame, currentDisabledComponents, currentFrame.getMenuBar() != null);
 
                 // On desactive cette fenetre pour un assurer un comportement modal
-                setDescendantsEnabled(currentFrame, false, currentDisabledComponents);
+                setDescendantsEnabled(
+                  currentFrame, false, currentDisabledComponents, currentFrame.getMenuBar() != null);
                 addTrace("startModal " + guiAction.getIdentifier() + " (" + guiAction.getParameters() + ") stop");
         }
 
@@ -1626,7 +1678,7 @@ import javax.swing.SwingUtilities;
 
                 // On restitue le caractere actif des composants pour qu'il se repeignent
                 // correctement selon lors caractere editable, en laissant la fenetre non active
-                setDescendantsEnabled(currentFrame, true, currentDisabledComponents);
+                setDescendantsEnabled(currentFrame, true, currentDisabledComponents, currentFrame.getMenuBar() != null);
                 currentFrame.setEnabled(false);
 
                 // On rafraichit les composants graphiques de l'unite avec les donnees logiques
@@ -1893,7 +1945,7 @@ import javax.swing.SwingUtilities;
         // . creation et lancement d'un thread de traitement de l'action
         // .. appel de la methode C++ correspondant a l'action par executeUserActionAt()
         // .. si action de parametre "Exit": appel de closeGUI()
-        // .. sinon, appel de stopModal() pour rendre la fenetre active
+        // .. sinon, appel de stopModal() dans l'EDT pour rendre la fenetre active
         //
         // e) startModal()
         // - memorisation du contexte:

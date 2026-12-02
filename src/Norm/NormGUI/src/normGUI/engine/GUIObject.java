@@ -125,7 +125,7 @@ public abstract class GUIObject
          *
          * @return La version du moteur d'interface
          */
-        private static String getGUIEngineVersion() { return "Swing Version 6.0"; }
+        private static String getGUIEngineVersion() { return "Swing-FlatLaf Version 1.0"; }
 
         /**
          * Renvoie le chemin d'un fichier de ressource se trouvant soit dans le
