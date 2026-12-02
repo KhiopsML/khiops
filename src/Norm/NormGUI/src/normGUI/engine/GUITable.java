@@ -181,9 +181,10 @@ public class GUITable extends JTable
                         // On affecte le rendu a la colonne
                         getColumnModel().getColumn(i).setCellRenderer(guiElement.getCellElement());
 
-                        // On prend en compte la largeur preferee des composants, avec un max sauf pour
-                        // la derniere colonne
-                        nColumnWidth = (int)guiElement.buildComponent().getPreferredSize().getWidth();
+                        // On prend en compte la largeur preferee des composants (marges des champs texte
+                        // incluses), avec un max sauf pour la derniere colonne
+                        nColumnWidth = (int)guiElement.buildComponent().getPreferredSize().getWidth() +
+                                       GUIObject.getComponentMarginWidth();
                         getColumnModel().getColumn(i).setPreferredWidth(nColumnWidth);
                         getColumnModel().getColumn(i).setMinWidth(nColumnWidth / 2);
                         if (i < getColumnCount() - 1)

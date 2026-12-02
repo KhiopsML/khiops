@@ -193,8 +193,9 @@ public class GUIList extends GUIUnit
 
                 // On limite l'affichage a 15 colonnes (de 10 caracteres)
                 int tableHeight = rowNumber * getComponentPreferredHeight();
-                if (tableWidth > 15 * getComponentPreferredWidth(10))
-                        tableWidth = 15 * getComponentPreferredWidth(10);
+                int maxTableWidth = 15 * (getComponentPreferredWidth(10) + getComponentMarginWidth());
+                if (tableWidth > maxTableWidth)
+                        tableWidth = maxTableWidth;
                 if (tableWidth > screenBounds.width)
                         tableWidth = screenBounds.width;
                 if (tableHeight > screenMaxUsableHeight)

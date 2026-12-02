@@ -9,6 +9,7 @@ import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.Image;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -371,6 +372,15 @@ public abstract class GUIObject
                 charWidth =
                   (int)(textFieldMN.getPreferredSize().getWidth() - textFieldEmpty.getPreferredSize().getWidth()) / 2;
                 return nCharNumber * charWidth + 2;
+        }
+
+        /**
+         * Largeur des marges horizontales d'un champ texte
+         */
+        static public int getComponentMarginWidth()
+        {
+                Insets insets = new JTextField("").getInsets();
+                return insets.left + insets.right;
         }
 
         /**
