@@ -131,7 +131,8 @@ void KWAnalysisResultsView::VisualizeReport()
 	else
 	{
 		assert(FileService::GetFileSuffix(sAnalysisReportFileName) == "khj");
-		bOk = OpenApplication("khiops-visualization", "Khiops visualization", sAnalysisReportFileName, sResult);
+		bOk = OpenApplication("khiops-visualization-desktop", "Khiops visualization", sAnalysisReportFileName,
+				      sResult);
 		if (not bOk)
 			AddWarning(sResult);
 	}
