@@ -12,18 +12,18 @@ KWAttributeConstructionSpecView::KWAttributeConstructionSpecView()
 {
 	SetIdentifier("KWAttributeConstructionSpec");
 	SetLabel("Feature engineering parameters");
-	AddBooleanField("KeepSelectedAttributesOnly", "Keep selected variables only", false);
 	AddIntField("MaxConstructedAttributeNumber", "Max number of constructed variables", 0);
 	AddIntField("MaxTextFeatureNumber", "Max number of text features", 0);
 	AddIntField("MaxTreeNumber", "Max number of trees", 0);
 	AddIntField("MaxAttributePairNumber", "Max number of variable pairs", 0);
+	AddBooleanField("KeepSelectedAttributesOnly", "Keep selected variables only", false);
 
 	// Parametrage des styles;
-	GetFieldAt("KeepSelectedAttributesOnly")->SetStyle("CheckBox");
 	GetFieldAt("MaxConstructedAttributeNumber")->SetStyle("Spinner");
 	GetFieldAt("MaxTextFeatureNumber")->SetStyle("Spinner");
 	GetFieldAt("MaxTreeNumber")->SetStyle("Spinner");
 	GetFieldAt("MaxAttributePairNumber")->SetStyle("Spinner");
+	GetFieldAt("KeepSelectedAttributesOnly")->SetStyle("CheckBox");
 
 	// ## Custom constructor
 
@@ -46,27 +46,30 @@ KWAttributeConstructionSpecView::KWAttributeConstructionSpecView()
 	    ->SetVisible(KDDataPreparationAttributeCreationTask::GetGlobalCreationTask() != NULL);
 
 	// Info-bulles
-	GetFieldAt("KeepSelectedAttributesOnly")
-	    ->SetHelpText("In supervised analysis, constructed variables are included in the data preparation reports"
-			  "\n only if they are selected in the Naive Bayes Selective predictor.");
 	GetFieldAt("MaxConstructedAttributeNumber")
-	    ->SetHelpText("Max number of variables to construct."
+	    ->SetHelpText("Max number of variables to construct (for supervised and unsupervised analysis)."
 			  "\n The constructed variables allow to extract numerical or categorical values"
 			  "\n resulting from computing formula applied to existing variables in secondary tables"
 			  "\n (e.g. YearDay of a Date variable, Mean of a Numerical variable from a Table Variable).");
 	GetFieldAt("MaxTextFeatureNumber")
 	    ->SetHelpText(
-		"Max number of text features to construct."
+		"Max number of text features to construct (for supervised and unsupervised analysis)."
 		"\n Text features are constructed from variables of type Text or TextList available in the main table"
 		"\n or any secondary tables. By default, features are created using words.");
 	GetFieldAt("MaxTreeNumber")
-	    ->SetHelpText("Max number of trees to construct."
+	    ->SetHelpText("Max number of trees to construct (only for supervised analysis)."
 			  "\n The constructed trees allow to combine variables, either native or constructed. For "
 			  "initial analysis, users can start with max set to 0.");
 	GetFieldAt("MaxAttributePairNumber")
-	    ->SetHelpText("Max number of variable pairs to analyze during data preparation."
+	    ->SetHelpText("Max number of variable pairs to analyze during data preparation (for unsupervised analysis "
+			  "and classification analysis)."
 			  "\n The variable pairs are preprocessed using a bivariate discretization method."
 			  "\n Pairs of variable are not available in regression analysis");
+	GetFieldAt("KeepSelectedAttributesOnly")
+	    ->SetHelpText(
+		"If checked, all initial variables are included, while constructed variables are included only if "
+		"selected by the SNB predictor or used in a selected pair or tree.If unchecked, all variables are "
+		"included.");
 
 	// ##
 }
@@ -91,11 +94,11 @@ void KWAttributeConstructionSpecView::EventUpdate(Object* object)
 	require(object != NULL);
 
 	editedObject = cast(KWAttributeConstructionSpec*, object);
-	editedObject->SetKeepSelectedAttributesOnly(GetBooleanValueAt("KeepSelectedAttributesOnly"));
 	editedObject->SetMaxConstructedAttributeNumber(GetIntValueAt("MaxConstructedAttributeNumber"));
 	editedObject->SetMaxTextFeatureNumber(GetIntValueAt("MaxTextFeatureNumber"));
 	editedObject->SetMaxTreeNumber(GetIntValueAt("MaxTreeNumber"));
 	editedObject->SetMaxAttributePairNumber(GetIntValueAt("MaxAttributePairNumber"));
+	editedObject->SetKeepSelectedAttributesOnly(GetBooleanValueAt("KeepSelectedAttributesOnly"));
 
 	// ## Custom update
 
@@ -109,11 +112,11 @@ void KWAttributeConstructionSpecView::EventRefresh(Object* object)
 	require(object != NULL);
 
 	editedObject = cast(KWAttributeConstructionSpec*, object);
-	SetBooleanValueAt("KeepSelectedAttributesOnly", editedObject->GetKeepSelectedAttributesOnly());
 	SetIntValueAt("MaxConstructedAttributeNumber", editedObject->GetMaxConstructedAttributeNumber());
 	SetIntValueAt("MaxTextFeatureNumber", editedObject->GetMaxTextFeatureNumber());
 	SetIntValueAt("MaxTreeNumber", editedObject->GetMaxTreeNumber());
 	SetIntValueAt("MaxAttributePairNumber", editedObject->GetMaxAttributePairNumber());
+	SetBooleanValueAt("KeepSelectedAttributesOnly", editedObject->GetKeepSelectedAttributesOnly());
 
 	// ## Custom refresh
 
