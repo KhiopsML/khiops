@@ -267,14 +267,20 @@ void StandardGetInputString(char* sBuffer, FILE* fInput);
 // Lancement d'une application pour ouvir un fichier par programme
 
 // Lancement d'une application sur un fichier en fonction de son extension
-// Si le nom de l'exe dont la presence est a verifier n'est pas specifie et s'il n'y a pas d'application
-// associee a l'extension, on se base sur l'extension ".txt" pour utiliser l'editeur de texte systeme
-// Le comportement est implemente au mieux pour assurer une portabilite entre windows et linux
+// Le comportement est implemente au mieux pour assurer une portabilite entre windows, linux et MacOS
+// Il y a une difference dans l'utilisation du parametre facultatif sApplicationExeName :
+// - sous Windows, l'association du fichier est utilisee ; si elle est absente,
+//   l'association .txt est tentee lorsque sApplicationExeName est vide.
+// - sous macOS, l'application par defaut est utilisee ; si son lancement echoue,
+//   open -t est tente lorsque sApplicationExeName est vide.
+// - sous Linux, si sApplicationExeName est non vide, sa presence dans le PATH
+//   est verifiee ; s'il est absent, erreur. L'ouverture est ensuite deleguee a xdg-open.
+//
 // Parametres
-//  sApplicationExeName : nom de l'exe (sans le ".exe" sous Windows) (facultatif)
-//  sApplicationLabel : libelle associe a l'application, pour fabriquer les message d'erreurs
+//  sApplicationExeName : nom de l'exe sous linux / pas de fallback vers l'editeur texte(facultatif)
+//  sApplicationLabel : libelle associe a l'application, pour fabriquer les messages d'erreur
 //  sFileToOpen : nom du fichier a ouvrir, ayant une extension
-//  sErrorMessage : sortie qui vaut vide si le chargement a reussi, le message d'erreur sinon
+//  sErrorMessage : sortie qui vaut vide si l'ouverture a reussi, le message d'erreur sinon
 //                  (longueur max a prevoir: SYSTEM_MESSAGE_LENGTH)
 // valeur de retour : true si lancement effectue, false sinon
 int OpenApplication(const char* sApplicationExeName, const char* sApplicationLabel, const char* sFileToOpen,
