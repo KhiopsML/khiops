@@ -1,14 +1,15 @@
 # macOS Packaging
 
-The macOS packaging script builds two self-contained application bundles and a DMG for
-the host architecture:
+The macOS packaging workflow creates a DMG for the host architecture containing:
 
 - `Khiops.app`
 - `Khiops Coclustering.app`
-- `Khiops-<version>.dmg`
+- `Khiops Visualization Desktop.app`
 
-The script bypasses CPack because the application bundle contains both serial and MPI
-executables and selects the variant at runtime.
+The workflow downloads the latest Visualization release and uses CPack's
+DragNDrop generator to assemble all three bundles into the DMG. Each Khiops bundle
+contains one MPI-enabled binary per tool, linked weakly against Open MPI. The
+Visualization bundle keeps its original signature.
 
 ## Requirements
 
@@ -38,79 +39,81 @@ Open MPI can be installed with Homebrew:
 brew install open-mpi
 ```
 
-The vendored runtime passed to the script must contain at least:
+The vendored runtime supplied to CMake must contain at least:
 
 - `legal/`
 - `bin/java`
 - `lib/server/libjvm.dylib`
 
-A minimal `jlink` runtime or an equivalent JRE distribution is recommended. The JARs
-are compiled with Java bytecode target 11, so the runtime must support Java 11.
+A minimal `jlink` runtime or an equivalent JRE distribution is recommended. The CI
+runtime includes `java.desktop`, `java.logging` (required by jsvg), and
+`jdk.crypto.ec`. The JARs are compiled with Java bytecode target 11, so the runtime
+must support Java 11.
 
 ## Building
 
-Run the command from the repository root:
+For local debugging, run these commands from the repository root, replacing the JRE
+path with an absolute path:
 
 ```bash
-bash packaging/macos/build-app.sh <path-to-vendored-jre> <minimum-macos-version> [preset]
+cmake --preset macos-clang-release -B build/macos-app \
+  -D MPI=ON -D TESTING=OFF -D BUILD_JARS=ON \
+  -D CMAKE_JAVA_COMPILE_FLAGS="--release;11" -D KHIOPS_MACOS_APP=ON \
+  -D CMAKE_OSX_DEPLOYMENT_TARGET=14.0 -D KHIOPS_MACOS_JRE_DIR=/path/to/jre
+cmake --build build/macos-app --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
+(cd build/macos-app && cpack -G DragNDrop)
 ```
 
-The preset defaults to `macos-clang-release`. For example:
+To include Visualization, extract `Khiops Visualization Desktop.app` from the
+published DMG for the host architecture and add
+`-D KHIOPS_MACOS_VISUALIZATION_APP="/path/to/Khiops Visualization Desktop.app"`
+to the configure command. Without it, CMake warns and creates a DMG without
+Visualization. An invalid path causes a configuration error.
 
-```bash
-bash packaging/macos/build-app.sh /path/to/jre 14.0
-```
+Use `macos-clang-debug` instead of `macos-clang-release` for a debug build.
+These commands:
 
-An alternate preset can be supplied as the third argument:
+1. Build the MPI-enabled binaries and Java JARs in one CMake configuration.
+2. Configure the app-specific scripts and metadata through `packaging/install.cmake`.
+3. Use CPack to install the `KHIOPS_MACOS_APP` component into a staging directory,
+   sign the embedded binaries and bundles, and create a compressed DMG.
 
-```bash
-bash packaging/macos/build-app.sh /path/to/jre 14.0 macos-clang-debug
-```
-
-The script performs these steps:
-
-1. Builds the serial variant with `MPI=OFF` and builds `khiops.jar` and `norm.jar`.
-2. Builds the MPI variant with `MPI=ON`.
-3. Configures the app-specific scripts and metadata through `packaging/install.cmake`.
-4. Installs the serial and MPI artifacts into the common staging directory with the
-  `KHIOPS_MACOS_APP` CMake component.
-5. Signs the embedded binaries and bundles.
-6. Creates a compressed DMG with `hdiutil`.
-
-The script builds for the architecture of the host machine. The CI workflow runs the
-script separately for the `arm64` and `x86_64` architectures and publishes the two
-resulting DMGs independently.
+The build targets the architecture of the host machine. The CI workflow builds and
+publishes separate DMGs for `arm64` and `x86_64`.
 
 ## MPI Runtime Selection
 
-The app contains these four executables:
+The app contains one executable per tool:
 
-- `MODL`
-- `MODL_Coclustering`
 - `MODL_openmpi`
 - `MODL_Coclustering_openmpi`
 
 `khiops_env` searches for Homebrew Open MPI in `/opt/homebrew` on Apple Silicon and
-`/usr/local` on Intel.
-When Open MPI is available, the MPI executables are selected. Otherwise, the app
-falls back to the serial executables and reports that parallel computation is
-unavailable.
+`/usr/local` on Intel. When Open MPI is available, it launches the binary through
+`mpiexec`. Otherwise, it runs the same binary in serial mode and reports that
+parallel computation is unavailable.
 
-Open MPI is therefore needed to compile the MPI variant, but it does not need to be
-available on the target machine for the application to start in serial mode.
+Open MPI is needed at build time, but it does not need to be available on the target
+machine for the application to run in serial mode.
+
+## GUI Appearance
+
+With `USE_FLATLAF=ON` (the default), each bundle includes the FlatLaf and jsvg JARs
+used by the graphical interface. With `USE_FLATLAF=OFF`, the interface uses the
+standard Swing appearance.
 
 ## Generated Files
 
-The MPI build generates temporary app files under:
+The build generates temporary app files under:
 
 ```text
-build/macos-app-mpi/tmp/macos-app/
+build/macos-app/tmp/macos-app/
 ```
 
-The staging directory contains the final bundles:
+The CI DMG contains the final bundles (Visualization is optional in local builds):
 
 ```text
-build/macos-app-stage/
+Khiops.dmg/
 ├── Khiops.app/
 │   └── Contents/
 │       ├── Info.plist
@@ -121,16 +124,15 @@ build/macos-app-stage/
 │           ├── jars/
 │           └── jre/
 ├── Khiops Coclustering.app/
+├── Khiops Visualization Desktop.app/
 └── LICENSES/
 ```
 
 The DMG is written to `build/Khiops-<version>.dmg`. In CI, the DMG is published as an
 architecture-specific artifact.
 
-The install component is run once for each CMake configuration. The serial
-configuration installs the shared resources (JARs, JRE, and licenses), while the
-MPI configuration installs the MPI executables, generated launchers, and bundle
-metadata. Both configurations target the same staging directory.
+The install component stages the binaries, JARs, JRE, licenses, generated launchers,
+and bundle metadata into the application bundles.
 
 ## Signing and Notarization
 
@@ -142,26 +144,27 @@ codesign --force --sign - ...
 
 Ad-hoc signing is sufficient for local testing, but it does not satisfy Gatekeeper
 for a downloaded DMG. To sign with a Developer ID certificate, set
-`KHIOPS_CODESIGN_IDENTITY` before running the script:
+`KHIOPS_CODESIGN_IDENTITY` before running CPack:
 
 ```bash
 export KHIOPS_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)"
-bash packaging/macos/build-app.sh /path/to/jre 14.0
+(cd build/macos-app && cpack -G DragNDrop)
 ```
 
-The script does not notarize or staple the DMG. Public distribution still requires
-submission with `xcrun notarytool` and stapling with `xcrun stapler`.
+CPack does not notarize or staple the DMG. The CI workflow performs these steps with
+`xcrun notarytool` and `xcrun stapler`.
 
 ## Validation
 
-Useful checks after a build are:
+Useful checks after mounting the DMG at a chosen mount point are:
 
 ```bash
-bash -n build/macos-app-stage/Khiops.app/Contents/Resources/bin/khiops_env
-bash -n build/macos-app-stage/Khiops.app/Contents/Resources/bin/khiops
-plutil -lint build/macos-app-stage/Khiops.app/Contents/Info.plist
-otool -l build/macos-app-stage/Khiops.app/Contents/Resources/bin/MODL
-codesign --verify --deep --strict build/macos-app-stage/Khiops.app
+APP="/Volumes/Khiops/Khiops.app"
+bash -n "$APP/Contents/Resources/bin/khiops_env"
+bash -n "$APP/Contents/Resources/bin/khiops"
+plutil -lint "$APP/Contents/Info.plist"
+otool -l "$APP/Contents/Resources/bin/MODL_openmpi"
+codesign --verify --deep --strict "$APP"
 ```
 
 The `LC_BUILD_VERSION` load command reported by `otool` and the
@@ -170,7 +173,7 @@ The `LC_BUILD_VERSION` load command reported by `otool` and the
 The generated environment can be inspected with:
 
 ```bash
-build/macos-app-stage/Khiops.app/Contents/Resources/bin/khiops_env --env
+"/Volumes/Khiops/Khiops.app/Contents/Resources/bin/khiops_env" --env
 ```
 
 ## Template Maintenance
@@ -188,5 +191,4 @@ installation of the app files.
   `khiops_coclustering.icns` in `packaging/common/images/` and installed directly
   into each bundle.
 - The `KHIOPS_MACOS_APP` install component owns bundle paths and executable
-  permissions. `build-app.sh` invokes it for the serial and MPI configurations,
-  then handles icons, signing, and DMG creation.
+  permissions. CPack installs it and invokes `sign-apps.cmake` before creating the DMG.

@@ -177,13 +177,13 @@ boolean CCHierarchicalDataGrid::CheckHierarchy() const
 
 boolean CCHierarchicalDataGrid::CheckImportances() const
 {
+	const double dEpsilon = 1e-6;
 	boolean bOk = true;
 	int nAttribute;
 	double dTotalAttributeImportance;
 	double dTotalPartImportance;
 	double dTotalPartImportanceInVariable;
 	double dTotalValueImportance;
-	double dEpsilon = 1e-6;
 	CCHDGAttribute* attribute;
 	KWDGPart* dgPart;
 	KWDGValue* dgValue;
@@ -362,7 +362,7 @@ void CCHierarchicalDataGrid::ComputeCoclusteringImportance()
 
 void CCHierarchicalDataGrid::ComputePartImportances()
 {
-	static const double dEpsilon = 1e-6;
+	debug(const double dEpsilon = 1e-6;);
 	int nAttribute;
 	CCHDGAttribute* attribute;
 	CCHDGPart* cchdgPart;
@@ -425,13 +425,13 @@ void CCHierarchicalDataGrid::ComputePartImportances()
 			// Passage a la partie suivante
 			attribute->GetNextPart(part);
 		}
-		assert(fabs(dTotalImportance - 1) < dEpsilon);
+		debug(assert(fabs(dTotalImportance - 1) < dEpsilon););
 	}
 }
 
 void CCHierarchicalDataGrid::ComputeInnerAttributeImportances()
 {
-	static double dEpsilon = 1e-6;
+	debug(const double dEpsilon = 1e-6;);
 	CCHDGAttribute* innerAttribute;
 	CCHDGPart* innerAttributePart;
 	CCHDGPart* varPartCluster;
@@ -514,7 +514,7 @@ void CCHierarchicalDataGrid::ComputeInnerAttributeImportances()
 			innerAttribute->GetNextPart(part);
 		}
 	}
-	assert(fabs(dTotalInnerAttributeImportance - 1) < dEpsilon);
+	debug(assert(fabs(dTotalInnerAttributeImportance - 1) < dEpsilon););
 
 	// Nettoyage
 	DeleteIndexingStructure();
