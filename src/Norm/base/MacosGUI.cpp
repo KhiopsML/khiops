@@ -158,6 +158,7 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 			((void (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("finishLaunching"));
 			((void (*)(id, SEL, BOOL))objc_msgSend)(nsApp, sel_registerName("activateIgnoringOtherApps:"),
 								(BOOL)1);
+			bGUIEventLoopRunning.store(true);
 			((void (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("run"));
 			bGUIEventLoopRunning.store(false);
 		}
