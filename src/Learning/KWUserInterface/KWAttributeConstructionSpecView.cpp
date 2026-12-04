@@ -47,29 +47,31 @@ KWAttributeConstructionSpecView::KWAttributeConstructionSpecView()
 
 	// Info-bulles
 	GetFieldAt("MaxConstructedAttributeNumber")
-	    ->SetHelpText("Max number of variables to construct (for supervised and unsupervised analysis)."
+	    ->SetHelpText("Max number of variables to construct."
 			  "\n The constructed variables allow to extract numerical or categorical values"
 			  "\n resulting from computing formula applied to existing variables in secondary tables"
-			  "\n (e.g. YearDay of a Date variable, Mean of a Numerical variable from a Table Variable).");
+			  "\n (e.g. YearDay of a Date variable, Mean of a Numerical variable from a Table Variable)."
+			  "\n For supervised and unsupervised analysis.");
 	GetFieldAt("MaxTextFeatureNumber")
 	    ->SetHelpText(
-		"Max number of text features to construct (for supervised and unsupervised analysis)."
+		"Max number of text features to construct."
 		"\n Text features are constructed from variables of type Text or TextList available in the main table"
-		"\n or any secondary tables. By default, features are created using words.");
+		"\n or any secondary tables. By default, features are created using words."
+		"\n For supervised and unsupervised analysis.");
 	GetFieldAt("MaxTreeNumber")
-	    ->SetHelpText("Max number of trees to construct (only for supervised analysis)."
-			  "\n The constructed trees allow to combine variables, either native or constructed. For "
-			  "initial analysis, users can start with max set to 0.");
+	    ->SetHelpText("Max number of trees to construct."
+			  "\n The constructed trees allow to combine variables, either native or constructed."
+			  "\n For initial analysis, users can start with max set to 0."
+			  "\n Only for supervised analysis.");
 	GetFieldAt("MaxAttributePairNumber")
-	    ->SetHelpText("Max number of variable pairs to analyze during data preparation (for unsupervised analysis "
-			  "and classification analysis)."
-			  "\n The variable pairs are preprocessed using a bivariate discretization method."
-			  "\n Pairs of variable are not available in regression analysis");
-	GetFieldAt("KeepSelectedAttributesOnly")
 	    ->SetHelpText(
-		"If checked, all initial variables are included, while constructed variables are included only if "
-		"selected by the SNB predictor or used in a selected pair or tree.If unchecked, all variables are "
-		"included.");
+		"Max number of variable pairs to analyze during data preparation."
+		"\n The variable pairs are preprocessed using a bivariate discretization method."
+		"\n For unsupervised analysis and classification analysis (not available in regression analysis).");
+	GetFieldAt("KeepSelectedAttributesOnly")
+	    ->SetHelpText("If checked, all initial variables are included, while constructed variables are included"
+			  "\n only if selected by the SNB predictor or used in a selected pair or tree."
+			  "\n If unchecked, all variables are included.");
 
 	// ##
 }
