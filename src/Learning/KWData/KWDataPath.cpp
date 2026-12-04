@@ -13,6 +13,7 @@
 KWDataPath::KWDataPath()
 {
 	bExternalTable = false;
+	bDerivedPath = false;
 	dataPathManager = NULL;
 }
 
@@ -308,6 +309,7 @@ void KWDataPath::CopyFrom(const KWDataPath* aSource)
 	require(aSource != NULL);
 
 	bExternalTable = aSource->bExternalTable;
+	bDerivedPath = aSource->bDerivedPath;
 	sOriginClassName = aSource->sOriginClassName;
 	svAttributeNames.CopyFrom(&aSource->svAttributeNames);
 	ivAttributeTypes.CopyFrom(&aSource->ivAttributeTypes);
@@ -363,10 +365,16 @@ int KWDataPath::Compare(const KWDataPath* aSource) const
 boolean KWDataPath::Check() const
 {
 	boolean bOk = true;
+	boolean bRuleCreationManaged;
 	KWClass* kwcCurrentClass;
 	KWAttribute* currentAttribute;
 	int nAttribute;
 	ALString sTmp;
+
+	// Le gestionnaire definit le mode de validation des data paths qu'il gere.
+	bRuleCreationManaged = IsRuleCreationManaged();
+	if (dataPathManager != NULL)
+		bRuleCreationManaged = dataPathManager->IsRuleCreationManaged();
 
 	// Le DataPathClassName doit etre non vide
 	if (sOriginClassName.GetLength() == 0)
@@ -455,15 +463,15 @@ boolean KWDataPath::Check() const
 			else if (currentAttribute->GetDerivationRule() != NULL)
 			{
 				// Erreur si les regles de creation d'instances ne sont pas autorisees
-				if (not IsRuleCreationManaged())
+				if (not bRuleCreationManaged)
 				{
 					AddError(sTmp + "Variable " + GetDataPathAttributeNameAt(nAttribute) +
 						 " at index " + IntToString(nAttribute + 1) +
 						 " in data path should be native");
 					bOk = false;
 				}
-				// Sinon, erreur si la regle est une regle de reference, qui ne cree pas d'instances
-				else if (currentAttribute->GetDerivationRule()->GetReference())
+				// Sinon, erreur si un chemin non derive utilise une regle de reference, qui ne cree pas d'instances
+				else if (not GetDerivedPath() and currentAttribute->GetDerivationRule()->GetReference())
 				{
 					AddError(sTmp + "Variable " + GetDataPathAttributeNameAt(nAttribute) +
 						 " at index " + IntToString(nAttribute + 1) +
@@ -616,92 +624,97 @@ void KWDataPathManager::ComputeAllDataPaths(const KWClass* mainClass)
 	assert(svAttributeName.GetSize() == 0);
 	mainDataPath =
 	    CreateDataPath(&odReferenceClasses, &oaRankedReferenceClasses, &odAnalysedCreatedClasses, mainClass, false,
-			   false, mainClass->GetName(), &svAttributeName, &ivAttributeTypes, &oaDataPaths);
+			   false, false, mainClass->GetName(), &svAttributeName, &ivAttributeTypes, &oaDataPaths);
 	assert(svAttributeName.GetSize() == 0);
 
-	// Parcours des classes referencees pour creer leur mapping
-	// Ce mapping des classes referencees n'est pas effectue dans le cas d'une base en ecriture
-	i = 0;
-	while (i < oaRankedReferenceClasses.GetSize())
+	// Les mappings derives exportables sont issus uniquement de la table principale.
+	// Les autres gestionnaires utilisent aussi les tables externes comme points de depart.
+	if (not IsDerivedPathManaged())
 	{
-		referenceClass = cast(KWClass*, oaRankedReferenceClasses.GetAt(i));
-
-		// Creation du mapping sauf si classe principale
-		if (referenceClass != mainClass)
+		i = 0;
+		while (i < oaRankedReferenceClasses.GetSize())
 		{
-			// Premiere passe de creation du mapping de la table racine externe, avec des containers de travail
-			// Cela permet d'analyser la structure des mappings, sans impacter directement le contenu des containers globaux
-			// On part de containers vides pour analyser le dictionnaire de reference dans un espace de travail independant,
-			// avant de decider s'il est utilisable et de le prendre en compte dans les mappings
-			// Contexte: table externe, non cree par une regle de derivation
-			odWorkingReferenceClasses.RemoveAll();
-			oaWorkingRankedReferenceClasses.RemoveAll();
-			odWorkingAnalysedCreatedClasses.RemoveAll();
-			oaWorkingCreatedDataPaths.RemoveAll();
-			assert(svAttributeName.GetSize() == 0);
-			dataPath = CreateDataPath(&odWorkingReferenceClasses, &oaWorkingRankedReferenceClasses,
-						  &odWorkingAnalysedCreatedClasses, referenceClass, true, false,
-						  referenceClass->GetName(), &svAttributeName, &ivAttributeTypes,
-						  &oaWorkingCreatedDataPaths);
-			assert(svAttributeName.GetSize() == 0);
+			referenceClass = cast(KWClass*, oaRankedReferenceClasses.GetAt(i));
 
-			// On determine si le dictionnaire de reference est utilisable, c'est a dire s'il n'utilise
-			// pas la classe principale dans ses mappings
-			bIsRootDictionaryUsable = true;
-			for (j = 0; j < oaWorkingCreatedDataPaths.GetSize(); j++)
+			// Creation du mapping sauf si classe principale
+			if (referenceClass != mainClass)
 			{
-				dataPath = cast(KWDataPath*, oaWorkingCreatedDataPaths.GetAt(j));
+				// Premiere passe de creation du mapping de la table racine externe, avec des containers de travail
+				// Cela permet d'analyser la structure des mappings, sans impacter directement le contenu des containers globaux
+				// On part de containers vides pour analyser le dictionnaire de reference dans un espace de travail independant,
+				// avant de decider s'il est utilisable et de le prendre en compte dans les mappings
+				// Contexte: table externe, non cree par une regle de derivation
+				odWorkingReferenceClasses.RemoveAll();
+				oaWorkingRankedReferenceClasses.RemoveAll();
+				odWorkingAnalysedCreatedClasses.RemoveAll();
+				oaWorkingCreatedDataPaths.RemoveAll();
+				assert(svAttributeName.GetSize() == 0);
+				dataPath = CreateDataPath(&odWorkingReferenceClasses, &oaWorkingRankedReferenceClasses,
+							  &odWorkingAnalysedCreatedClasses, referenceClass, true, false,
+							  false, referenceClass->GetName(), &svAttributeName,
+							  &ivAttributeTypes, &oaWorkingCreatedDataPaths);
+				assert(svAttributeName.GetSize() == 0);
 
-				// Transfert des specifications de la table mappee si comparaison positive
-				if (dataPath->GetClassName() == mainClass->GetName())
+				// On determine si le dictionnaire de reference est utilisable, c'est a dire s'il n'utilise
+				// pas la classe principale dans ses mappings
+				bIsRootDictionaryUsable = true;
+				for (j = 0; j < oaWorkingCreatedDataPaths.GetSize(); j++)
 				{
-					bIsRootDictionaryUsable = false;
-					break;
+					dataPath = cast(KWDataPath*, oaWorkingCreatedDataPaths.GetAt(j));
+
+					// Transfert des specifications de la table mappee si comparaison positive
+					if (dataPath->GetClassName() == mainClass->GetName())
+					{
+						bIsRootDictionaryUsable = false;
+						break;
+					}
+				}
+				oaWorkingCreatedDataPaths.DeleteAll();
+
+				// Prise en compte de la classe referencee Root si elle est utilisable,
+				// dans le cas d'instances destinees a etre lues depuis des fichies de donnees
+				// Dans le cas d'instances crees, cela ne pose pas de probleme
+				if (bIsRootDictionaryUsable or IsRuleCreationManaged())
+				{
+					// Creation et memorisation d'un tableau de mapping, pour accueillir les mappings
+					// pour la classe externe en cours de traitement
+					oaCreatedDataPaths = new ObjectArray;
+					oaAllRootCreatedDataPaths.Add(oaCreatedDataPaths);
+
+					// Creation du mapping et memorisation de tous les mappings des sous-classes
+					// Il est plus simple de rappeler la meme methode avec les container globaux
+					// que de fusionner les containers de travail
+					// Et il n'y a aucun enjeu d'optimisation
+					// Contexte: table externe, non cree par une regle de derivation
+					assert(svAttributeName.GetSize() == 0);
+					dataPath = CreateDataPath(
+					    &odReferenceClasses, &oaRankedReferenceClasses, &odAnalysedCreatedClasses,
+					    referenceClass, true, false, false, referenceClass->GetName(),
+					    &svAttributeName, &ivAttributeTypes, oaCreatedDataPaths);
+					assert(svAttributeName.GetSize() == 0);
+					if (bTrace)
+						WriteDataPathArray(cout,
+								   "- external mappings " + referenceClass->GetName(),
+								   oaCreatedDataPaths);
+				}
+				// Sinon, memorisation d'un warning expliquant pourquoi on ne garde pas le dictionnaire racine en reference
+				else
+				{
+					sWarning =
+					    "Root dictionary " + referenceClass->GetName() +
+					    " referenced from the main dictionary " + mainClass->GetName() +
+					    " is not kept to specify database files in order to avoid circular "
+					    "references in the schema, as it itself uses the main dictionary in its "
+					    "secondary tables";
+					svUnusedRootDictionaryWarnings.Add(sWarning);
+					if (bTrace)
+						cout << "- " << sWarning << "\n";
 				}
 			}
-			oaWorkingCreatedDataPaths.DeleteAll();
 
-			// Prise en compte de la classe referencee Root si elle est utilisable,
-			// dans le cas d'instances destinees a etre lues depuis des fichies de donnees
-			// Dans le cas d'instances crees, cela ne pose pas de probleme
-			if (bIsRootDictionaryUsable or IsRuleCreationManaged())
-			{
-				// Creation et memorisation d'un tableau de mapping, pour accueillir les mappings
-				// pour la classe externe en cours de traitement
-				oaCreatedDataPaths = new ObjectArray;
-				oaAllRootCreatedDataPaths.Add(oaCreatedDataPaths);
-
-				// Creation du mapping et memorisation de tous les mappings des sous-classes
-				// Il est plus simple de rappeler la meme methode avec les container globaux
-				// que de fusionner les containers de travail
-				// Et il n'y a aucun enjeu d'optimisation
-				// Contexte: table externe, non cree par une regle de derivation
-				assert(svAttributeName.GetSize() == 0);
-				dataPath = CreateDataPath(&odReferenceClasses, &oaRankedReferenceClasses,
-							  &odAnalysedCreatedClasses, referenceClass, true, false,
-							  referenceClass->GetName(), &svAttributeName,
-							  &ivAttributeTypes, oaCreatedDataPaths);
-				assert(svAttributeName.GetSize() == 0);
-				if (bTrace)
-					WriteDataPathArray(cout, "- external mappings " + referenceClass->GetName(),
-							   oaCreatedDataPaths);
-			}
-			// Sinon, memorisation d'un warning expliquant pourquoi on ne garde pas le dictionnaire racine en reference
-			else
-			{
-				sWarning = "Root dictionary " + referenceClass->GetName() +
-					   " referenced from the main dictionary " + mainClass->GetName() +
-					   " is not kept to specify database files in order to avoid circular "
-					   "references in the schema, as it itself uses the main dictionary in its "
-					   "secondary tables";
-				svUnusedRootDictionaryWarnings.Add(sWarning);
-				if (bTrace)
-					cout << "- " << sWarning << "\n";
-			}
+			// Passage a la classe suivante
+			i++;
 		}
-
-		// Passage a la classe suivante
-		i++;
 	}
 
 	// Tri des tableaux de mappings de classes references selon leur classe principal
@@ -793,6 +806,8 @@ void KWDataPathManager::CopyFrom(const KWDataPathManager* aSource)
 	{
 		dataPath = cast(KWDataPath*, aSource->oaDataPaths.GetAt(i));
 		dataPathCopy = cast(KWDataPath*, dataPath->Clone());
+		// Le data path doit etre rattache au gestionnaire copie.
+		dataPathCopy->SetDataPathManager(this);
 		oaDataPaths.Add(dataPathCopy);
 		odDataPaths.SetAt(dataPathCopy->GetDataPath(), dataPathCopy);
 	}
@@ -969,10 +984,15 @@ longint KWDataPathManager::GetUsedMemory() const
 	return lUsedMemory;
 }
 
+boolean KWDataPathManager::IsDerivedPathManaged() const
+{
+	return false;
+}
+
 KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClasses,
 					      ObjectArray* oaRankedReferenceClasses,
 					      ObjectDictionary* odAnalysedCreatedClasses, const KWClass* mappedClass,
-					      boolean bIsExternalTable, boolean bCreatedObjects,
+					      boolean bIsExternalTable, boolean bCreatedObjects, boolean bDerivedPath,
 					      const ALString& sOriginClassName, StringVector* svAttributeNames,
 					      IntVector* ivAttributeTypes, ObjectArray* oaCreatedDataPaths)
 {
@@ -993,14 +1013,16 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 	require(svAttributeNames != NULL);
 	require(ivAttributeTypes != NULL);
 	require(svAttributeNames->GetSize() == ivAttributeTypes->GetSize());
-	require(not mappedClass->GetRoot() or mappedClass->GetName() == sOriginClassName);
-	require(not mappedClass->GetRoot() or svAttributeNames->GetSize() == 0);
+	require(not mappedClass->GetRoot() or mappedClass->GetName() == sOriginClassName or
+		(bDerivedPath and svAttributeNames->GetSize() > 0));
+	require(not mappedClass->GetRoot() or svAttributeNames->GetSize() == 0 or bDerivedPath);
 	require(oaCreatedDataPaths != NULL);
 
 	// Creation et initialisation d'un dataPath
 	dataPath = dataPathCreator->Create();
 	dataPath->SetExternalTable(bIsExternalTable);
-	if (IsRuleCreationManaged())
+	dataPath->SetDerivedPath(bDerivedPath);
+	if (dataPathCreator->IsRuleCreationManaged())
 		dataPath->SetCreatedObjects(bCreatedObjects);
 	dataPath->SetClassName(mappedClass->GetName());
 	dataPath->SetOriginClassName(sOriginClassName);
@@ -1048,8 +1070,8 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 					ivAttributeTypes->Add(attribute->GetType());
 					componentDataPath = CreateDataPath(
 					    odReferenceClasses, oaRankedReferenceClasses, odAnalysedCreatedClasses,
-					    attribute->GetClass(), bIsExternalTable, bCreatedObjects, sOriginClassName,
-					    svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
+					    attribute->GetClass(), bIsExternalTable, bCreatedObjects, bDerivedPath,
+					    sOriginClassName, svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
 					svAttributeNames->SetSize(svAttributeNames->GetSize() - 1);
 					ivAttributeTypes->SetSize(ivAttributeTypes->GetSize() - 1);
 
@@ -1057,23 +1079,28 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 					dataPath->GetComponents()->Add(componentDataPath);
 				}
 			}
-			// Cas d'un attribut issue d'une regle de creation de table, pour rechercher
-			// les classes referencees depuis les tables creees par des regles
-			else if (not attribute->GetReference())
+			// Cas d'un attribut derive de type relation
+			// Le gestionnaire des mappings derives inclut les references locales, mais pas les tables externes
+			else if (not attribute->GetReference() or
+				 (IsDerivedPathManaged() and not attribute->GetClass()->GetRoot()))
 			{
 				assert(attribute->GetAnyDerivationRule() != NULL);
 
-				// Cas ou on gere les data path de creation d'instance
-				if (IsRuleCreationManaged())
+				// Parcours d'une relation derivee, avec ou sans creation d'instances
+				// Arret avant repetition d'un dictionnaire dans le chemin, comme pour les relations natives
+				if (IsRuleCreationManaged() and
+				    not IsClassUsedInDataPath(dataPath, attribute->GetClass()))
 				{
 					// Creation du dataPath dans une nouvelle table de dataPath temporaire
-					// Contexte: celui de l'appelant, mais avec creation par une rege de derivation
+					// Une reference locale ne cree pas d'instances, mais definit un chemin derive exportable
 					svAttributeNames->Add(attribute->GetName());
 					ivAttributeTypes->Add(attribute->GetType());
 					componentDataPath = CreateDataPath(
 					    odReferenceClasses, oaRankedReferenceClasses, odAnalysedCreatedClasses,
-					    attribute->GetClass(), bIsExternalTable, true, sOriginClassName,
-					    svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
+					    attribute->GetClass(), bIsExternalTable,
+					    bCreatedObjects or not attribute->GetReference(),
+					    bDerivedPath or IsDerivedPathManaged() or not attribute->GetReference(),
+					    sOriginClassName, svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
 					svAttributeNames->SetSize(svAttributeNames->GetSize() - 1);
 					ivAttributeTypes->SetSize(ivAttributeTypes->GetSize() - 1);
 

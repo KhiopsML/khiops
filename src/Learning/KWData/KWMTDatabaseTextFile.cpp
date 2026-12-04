@@ -172,6 +172,19 @@ void KWMTDatabaseTextFile::ExportUsedWriteFileSpecs(ObjectArray* oaUsedFileSpecs
 			fsDataTable->SetFilePathName(mapping->GetDataTableName());
 		}
 	}
+
+	// Ajout des fichiers de sortie des mappings contenant une relation derivee
+	for (nMapping = 0; nMapping < GetDerivedTableMappingNumber(); nMapping++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, derivedMappingManager.GetDerivedTableMappings()->GetAt(nMapping));
+		if (mapping->GetDataTableName() != "")
+		{
+			fsDataTable = new FileSpec;
+			oaUsedFileSpecs->Add(fsDataTable);
+			fsDataTable->SetLabel("data table for derived mapping " + mapping->GetDataPath());
+			fsDataTable->SetFilePathName(mapping->GetDataTableName());
+		}
+	}
 }
 
 ALString KWMTDatabaseTextFile::GetTechnologyName() const

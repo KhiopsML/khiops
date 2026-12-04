@@ -12,7 +12,14 @@
 #include "KWObjectKey.h"
 
 //////////////////////////////////////////////////////////////////////
-// Base multi-table (MTDatabase: Multiple Table Database)
+// Classe KWMTDatabase
+// Gestion des bases de donnees multi-tables, dont les objets sont repartis entre plusieurs tables.
+// Associe les chemins de donnees aux mappings des tables d'entree et de sortie.
+// Calcule, met a jour et valide les mappings natifs de la base.
+// Expose separement les mappings des chemins contenant une relation derivee.
+// Gere la lecture des tables principales et le chargement des objets references.
+// Resout les relations vers les objets des tables externes.
+// L'ecriture physique reste limitee aux mappings natifs.
 class KWMTDatabase : public KWDatabase
 {
 public:
@@ -44,6 +51,7 @@ public:
 
 	///////////////////////////////////////////////////////////
 	// Parametrage du mapping multi-table
+
 	// Acces au mapping multi-table (tableau de KWMTDatabaseMapping)
 	// Le premier element du tableau correspond toujours a la table principale de la base de donnees
 	// Attention: utiliser ce tableau uniquement pour modifier ses elements
@@ -73,6 +81,26 @@ public:
 	// Creation des mappings inexistant, supression des mapping superflus,
 	// on garde les mappings existants coherents
 	void UpdateMultiTableMappings();
+
+	///////////////////////////////////////////////////////////
+	// Acces aux mappings des chemins de donnees contenant une relation derivee
+	// Ces mappings sont distincts de ceux des tables d'entree.
+	// Ils couvrent les chemins de donnees entierement utilises qui contiennent au moins une relation derivee,
+	// y compris leurs descendants natifs.
+	// Les chemins s'arretent avant les references aux tables externes, qui restent utilisables dans les calculs.
+	// Ils permettent de preparer le parametrage des noms de fichiers de sortie associes a ces chemins.
+
+	// Acces aux mappings derives utilisables de la base.
+	ObjectArray* GetDerivedTableMappings();
+
+	// Nombre de mappings derives accessibles.
+	int GetDerivedTableMappingNumber() const;
+
+	// Recherche d'un mapping derive par son chemin de donnees.
+	KWMTDatabaseMapping* LookupDerivedTableMapping(const ALString& sDataPath) const;
+
+	///////////////////////////////////////////////////////////
+	// Services avances
 
 	// Methode avancee, pour acceder aux objets references
 	// Ces objects sont disponible uniquement le temps d'une lecture de la base
@@ -130,6 +158,12 @@ protected:
 
 	// Creation de driver, a l'usage des mappings des tables principales et secondaires
 	virtual KWDataTableDriver* CreateDataTableDriver(KWMTDatabaseMapping* mapping) const;
+
+	// Mise a jour automatique des mappings des relations derivees
+	void UpdateDerivedTableMappings(KWClass* mainClass);
+
+	// Verification de l'unicite des noms de fichiers des mappings natifs et derives
+	boolean CheckDataTableNameUniqueness() const;
 
 	// Reimplementation des methodes virtuelles de KWDatabase
 	longint GetEncodingErrorNumber() const override;
@@ -248,8 +282,9 @@ protected:
 	// Nombre total d'erreurs d'encodage lies aux tables externes, detectees impliquant des double quotes manquants
 	mutable longint lExternalTablesEncodingErrorNumber;
 
-	// Gestionnaire des mappings de la base
+	// Gestionnaires des mappings de la base
 	mutable KWMTDatabaseMappingManager mappingManager;
+	mutable KWMTDatabaseDerivedMappingManager derivedMappingManager;
 
 	// Fraicheur des specifications et de leur verification, pour bufferiser la methode Check
 	// En theorie, la fraicheur ne capture pas de facon exhaustive toutes les modifications possibles

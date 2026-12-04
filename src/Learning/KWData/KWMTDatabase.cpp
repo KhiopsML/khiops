@@ -8,6 +8,7 @@ KWMTDatabase::KWMTDatabase()
 {
 	nSkippedRecordNumber = 0;
 	mappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
+	derivedMappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
 	dataTableDriverCreator = new KWDataTableDriver;
 	lExternalTablesEncodingErrorNumber = 0;
 	nFreshness = 0;
@@ -57,6 +58,9 @@ void KWMTDatabase::CopyFrom(const KWDatabase* kwdSource)
 	mappingManager.CopyFrom(&kwmtdSource->mappingManager);
 	assert(mappingManager.IsMainMappingInitialized());
 
+	// Copie des mappings derives et reconstruction de leur vue non possedante
+	derivedMappingManager.CopyFrom(&kwmtdSource->derivedMappingManager);
+
 	// Memorisation des indicateurs de fraicheur
 	nFreshness = kwmtdSource->nFreshness;
 	nCheckReadFreshness = kwmtdSource->nCheckReadFreshness;
@@ -82,6 +86,8 @@ int KWMTDatabase::Compare(const KWDatabase* kwdSource) const
 	// Comparaison du mapping
 	if (nCompare == 0)
 		nCompare = mappingManager.Compare(&kwmtdSource->mappingManager);
+	if (nCompare == 0)
+		nCompare = derivedMappingManager.Compare(&kwmtdSource->derivedMappingManager);
 	return nCompare;
 }
 
@@ -102,10 +108,15 @@ const ALString& KWMTDatabase::GetDatabaseName() const
 void KWMTDatabase::SetClassName(const ALString& sValue)
 {
 	assert(mappingManager.IsMainMappingInitialized());
+	assert(derivedMappingManager.IsMainMappingInitialized());
 
 	KWDatabase::SetClassName(sValue);
+
+	// Les mappings principaux natif et derive sont synchronises avec le nom de classe de la base.
 	GetMainMapping()->SetClassName(sValue);
 	GetMainMapping()->SetOriginClassName(sValue);
+	derivedMappingManager.GetMainMapping()->SetClassName(sValue);
+	derivedMappingManager.GetMainMapping()->SetOriginClassName(sValue);
 	nFreshness++;
 	ensure(GetClassName() == sValue);
 }
@@ -165,6 +176,14 @@ int KWMTDatabase::GetSpecifiedOutputTableNumber() const
 	{
 		mapping = mappingManager.GetMappingAt(i);
 		if (not IsReferencedClassMapping(mapping) and mapping->GetDataTableName() != "")
+			nSpecifiedOutputTableNumber++;
+	}
+
+	// Comptage des noms de sortie specifies pour les mappings derives.
+	for (i = 0; i < derivedMappingManager.GetDerivedTableMappingNumber(); i++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, derivedMappingManager.GetDerivedTableMappings()->GetAt(i));
+		if (mapping->GetDataTableName() != "")
 			nSpecifiedOutputTableNumber++;
 	}
 	return nSpecifiedOutputTableNumber;
@@ -288,6 +307,9 @@ void KWMTDatabase::UpdateMultiTableMappings()
 		}
 	}
 
+	// Mise a jour des mappings contenant des relations derivees
+	UpdateDerivedTableMappings(mainClass);
+
 	// Mise a jour de la fraicheur
 	nFreshness++;
 
@@ -296,6 +318,23 @@ void KWMTDatabase::UpdateMultiTableMappings()
 		mappingManager.Write(cout);
 	ensure(mappingManager.GetMainClassName() == "" or mainClass == NULL or mappingManager.GetDataPathNumber() > 0);
 	ensure(mappingManager.IsMainMappingInitialized());
+}
+
+ObjectArray* KWMTDatabase::GetDerivedTableMappings()
+{
+	assert(mappingManager.IsMainMappingInitialized());
+	return derivedMappingManager.GetDerivedTableMappings();
+}
+
+int KWMTDatabase::GetDerivedTableMappingNumber() const
+{
+	assert(mappingManager.IsMainMappingInitialized());
+	return derivedMappingManager.GetDerivedTableMappingNumber();
+}
+
+KWMTDatabaseMapping* KWMTDatabase::LookupDerivedTableMapping(const ALString& sDataPath) const
+{
+	return derivedMappingManager.LookupDerivedTableMapping(sDataPath);
 }
 
 const KWObjectReferenceResolver* KWMTDatabase::GetObjectReferenceSolver() const
@@ -318,7 +357,6 @@ boolean KWMTDatabase::Check() const
 boolean KWMTDatabase::CheckPartially(boolean bWriteOnly) const
 {
 	boolean bOk;
-	ObjectDictionary odDataTableNames;
 	KWMTDatabaseMapping* mapping;
 	int nMapping;
 	KWClass* mainClass;
@@ -376,9 +414,15 @@ boolean KWMTDatabase::CheckPartially(boolean bWriteOnly) const
 		assert(mappingManager.IsMainMappingInitialized());
 		assert(mappingManager.GetMainClassName() != "");
 		assert(mappingManager.GetMainClassName() == GetClassName());
+		assert(derivedMappingManager.IsMainMappingInitialized());
+		assert(derivedMappingManager.GetMainClassName() == GetClassName());
 
 		// Verification du mapping
 		bOk = mappingManager.CheckPartially(bWriteOnly);
+		if (bOk)
+			bOk = derivedMappingManager.CheckPartially(bWriteOnly);
+		if (bOk)
+			bOk = CheckDataTableNameUniqueness();
 	}
 
 	// Erreur si mapping en trop, warning en cas d'absence de specifications de mapping,
@@ -545,6 +589,7 @@ longint KWMTDatabase::GetUsedMemory() const
 	if (dataTableDriverCreator != NULL)
 		lUsedMemory += dataTableDriverCreator->GetUsedMemory();
 	lUsedMemory += mappingManager.GetUsedMemory() - sizeof(KWMTDatabaseMappingManager);
+	lUsedMemory += derivedMappingManager.GetUsedMemory() - sizeof(KWMTDatabaseDerivedMappingManager);
 
 	// Memoire utilisee par les objets references
 	lUsedMemory += objectReferenceResolver.GetUsedMemory() - sizeof(KWObjectReferenceResolver);
@@ -555,6 +600,8 @@ longint KWMTDatabase::GetUsedMemory() const
 		cout << "KWMTDatabase::GetUsedMemory, base memory: " << KWDatabase::GetUsedMemory() << endl;
 		cout << "KWMTDatabase::GetUsedMemory, mapping manager memory: " << mappingManager.GetUsedMemory()
 		     << endl;
+		cout << "KWMTDatabase::GetUsedMemory, derived mapping manager memory: "
+		     << derivedMappingManager.GetUsedMemory() << endl;
 		cout << "KWMTDatabase::GetUsedMemory, reference memory: " << objectReferenceResolver.GetUsedMemory()
 		     << endl;
 		cout << "KWMTDatabase::GetUsedMemory, total memory: " << lUsedMemory << endl;
@@ -759,6 +806,94 @@ KWDataTableDriver* KWMTDatabase::CreateDataTableDriver(KWMTDatabaseMapping* mapp
 	return dataTableDriverCreator->Clone();
 }
 
+void KWMTDatabase::UpdateDerivedTableMappings(KWClass* mainClass)
+{
+	KWMTDatabaseMapping* mapping;
+	KWMTDatabaseMapping* previousMapping;
+	KWMTDatabaseMapping* previousMainDerivedMapping;
+	ObjectArray oaPreviousDerivedTableMappings;
+	int i;
+	int j;
+
+	require(derivedMappingManager.IsMainMappingInitialized());
+
+	// Memorisation des specifications des mappings derives precedents
+	for (i = 0; i < derivedMappingManager.GetDerivedTableMappingNumber(); i++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, derivedMappingManager.GetDerivedTableMappings()->GetAt(i));
+		oaPreviousDerivedTableMappings.Add(mapping->Clone());
+	}
+
+	if (mainClass == NULL)
+	{
+		// Duplication prealable du mapping principal (sans les attributs de gestion), pour garder
+		// le gestionnaire derive dans un etat valide, a l'instar du gestionnaire natif
+		previousMainDerivedMapping =
+		    cast(KWMTDatabaseMapping*, derivedMappingManager.GetMainMapping()->Clone());
+		derivedMappingManager.Reset();
+		derivedMappingManager.InitializeMainMapping(previousMainDerivedMapping);
+	}
+	else
+	{
+		// Calcul des chemins complets, necessaires pour acceder aux relations derivees imbriquees
+		derivedMappingManager.ComputeAllDataPaths(mainClass);
+
+		// Conservation des specifications pour les chemins derives qui existent toujours
+		for (i = 0; i < oaPreviousDerivedTableMappings.GetSize(); i++)
+		{
+			previousMapping = cast(KWMTDatabaseMapping*, oaPreviousDerivedTableMappings.GetAt(i));
+
+			// Recherche du mapping derive courant correspondant au mapping precedent
+			for (j = 0; j < derivedMappingManager.GetDerivedTableMappingNumber(); j++)
+			{
+				mapping = cast(KWMTDatabaseMapping*,
+					       derivedMappingManager.GetDerivedTableMappings()->GetAt(j));
+				if (mapping->GetOriginClassName() == previousMapping->GetOriginClassName() and
+				    mapping->GetDataPathAttributeNames() ==
+					previousMapping->GetDataPathAttributeNames())
+				{
+					mapping->SetDataTableName(previousMapping->GetDataTableName());
+					break;
+				}
+			}
+		}
+	}
+
+	// Nettoyage des copies temporaires
+	oaPreviousDerivedTableMappings.DeleteAll();
+	ensure(derivedMappingManager.IsMainMappingInitialized());
+}
+
+boolean KWMTDatabase::CheckDataTableNameUniqueness() const
+{
+	boolean bOk = true;
+	ObjectDictionary odNativeDataTableNames;
+	KWMTDatabaseMapping* mapping;
+	int i;
+
+	// Memorisation des noms de tables des mappings natifs, dont l'unicite est verifiee par leur gestionnaire
+	for (i = 0; i < mappingManager.GetMappingNumber(); i++)
+	{
+		mapping = mappingManager.GetMappingAt(i);
+		if (mapping->GetDataTableName() != "")
+			odNativeDataTableNames.SetAt(mapping->GetDataTableName(), mapping);
+	}
+
+	// Verification des collisions entre les mappings natifs et les mappings contenant une relation derivee
+	for (i = 0; i < derivedMappingManager.GetDerivedTableMappingNumber(); i++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, derivedMappingManager.GetDerivedTableMappings()->GetAt(i));
+		if (mapping->GetDataTableName() != "" and
+		    odNativeDataTableNames.Lookup(mapping->GetDataTableName()) != NULL)
+		{
+			bOk = false;
+			AddError("Data path " + mapping->GetObjectLabel() + " : Data table " +
+				 mapping->GetDataTableName() + " already used");
+		}
+	}
+	return bOk;
+}
+
 longint KWMTDatabase::GetEncodingErrorNumber() const
 {
 	// Collecte des erreurs d'encodage uniquement si la base est ouverte en lecture
@@ -875,6 +1010,131 @@ KWObject* KWMTDatabase::PhysicalRead()
 	if (GetMainMapping()->GetDataTableDriver()->IsEnd())
 		PhysicalReadAfterEndOfDatabase();
 	return kwoObject;
+}
+
+void KWMTDatabase::PhysicalSkip()
+{
+	// Saut d'un enregistrement sur la table principale
+	GetMainMapping()->GetDataTableDriver()->Skip();
+	bIsError = bIsError or GetMainMapping()->GetDataTableDriver()->IsError();
+
+	// Memorisation inconditionnelle de la cle du dernier enregistremnt lu, dans le cas d'une classe principale,
+	// meme si l'objet n'a pas pu etre lu
+	// Cela permet de gere les lignes dupliquees, que l'objet soit lu ou non (a cause d'une erreur de parsing)
+	assert(GetMainMapping()->GetDataTableDriver()->GetClass()->GetName() == kwcClass->GetName());
+	assert(GetMainMapping()->GetDataTableDriver()->GetClass()->GetRoot() == kwcClass->GetRoot());
+	if (kwcClass->IsUnique())
+	{
+		assert(GetMainMapping()->GetDataTableDriver()->GetLastReadMainKey()->GetSize() ==
+		       GetMainMapping()->GetDataTableDriver()->GetClass()->GetKeyAttributeNumber());
+		GetMainMapping()->SetLastReadKey(GetMainMapping()->GetDataTableDriver()->GetLastReadMainKey());
+	}
+
+	// Attention, il n'est pas possible de propager les skip sur les sous-tables
+	// Consequence: pas de warning quand un objet d'une sous-table a une cle superieure a celle de l'objet
+	//  principal courant
+	// Memorisation du nombre d'enregistrement sautes pour gerer ce cas
+	nSkippedRecordNumber++;
+
+	// Lecture apres la fin de la base pour effectuer des controles
+	if (not bIsError and GetMainMapping()->GetDataTableDriver()->IsEnd())
+		PhysicalReadAfterEndOfDatabase();
+}
+
+void KWMTDatabase::PhysicalWrite(const KWObject* kwoObject)
+{
+	// Ecriture d'un enregistrement de la table principale
+	DMTMPhysicalWrite(GetMainMapping(), kwoObject);
+}
+
+boolean KWMTDatabase::PhysicalClose()
+{
+	boolean bOk;
+
+	// Fermeture de la base et de toutes ses sous-bases
+	bOk = DMTMPhysicalClose(GetMainMapping());
+	nSkippedRecordNumber = 0;
+
+	// Destruction des objets references
+	PhysicalDeleteAllReferenceObjects();
+	return bOk;
+}
+
+void KWMTDatabase::PhysicalDeleteDatabase()
+{
+	// Destruction des tables de la hierarchie principale, hors classe referencees
+	DMTMPhysicalDeleteDatabase(GetMainMapping());
+}
+
+longint KWMTDatabase::GetPhysicalEstimatedObjectNumber()
+{
+	longint lPhysicalEstimatedObjectNumber;
+
+	require(GetMainMapping()->GetDataTableDriver() == NULL);
+
+	// Parametrage du mapping principal
+	GetMainMapping()->SetDataTableDriver(CreateDataTableDriver(GetMainMapping()));
+	GetMainMapping()->GetDataTableDriver()->SetDataTableName(GetMainMapping()->GetDataTableName());
+	GetMainMapping()->GetDataTableDriver()->SetClass(
+	    KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName()));
+
+	// Appel de la methode du driver
+	lPhysicalEstimatedObjectNumber = GetMainMapping()->GetDataTableDriver()->GetEstimatedObjectNumber();
+
+	// Nettoyage (attention a nettoyer le driver avant de le detruire)
+	GetMainMapping()->GetDataTableDriver()->SetDataTableName("");
+	GetMainMapping()->GetDataTableDriver()->SetClass(NULL);
+	delete GetMainMapping()->GetDataTableDriver();
+	GetMainMapping()->SetDataTableDriver(NULL);
+	return lPhysicalEstimatedObjectNumber;
+}
+
+double KWMTDatabase::GetPhysicalReadPercentage() const
+{
+	require(GetMainMapping()->GetDataTableDriver() != NULL);
+	return GetMainMapping()->GetDataTableDriver()->GetReadPercentage();
+}
+
+longint KWMTDatabase::GetPhysicalRecordIndex() const
+{
+	if (GetMainMapping()->GetDataTableDriver() != NULL)
+		return GetMainMapping()->GetDataTableDriver()->GetRecordIndex();
+	else
+		return 0;
+}
+
+void KWMTDatabase::CollectPhysicalStatsMessages(ObjectArray* oaPhysicalMessages)
+{
+	KWMTDatabaseMapping* mapping;
+	KWDataTableDriver* mappedDataTableDriver;
+	int i;
+	Error* errorMessage;
+	ALString sTmp;
+
+	require(oaPhysicalMessages != NULL);
+	require(oaPhysicalMessages->GetSize() == 0);
+
+	// Propagation des messages aux databases secondaires
+	for (i = 1; i < mappingManager.GetMappingNumber(); i++)
+	{
+		mapping = mappingManager.GetMappingAt(i);
+
+		// Nombre d'enregistrements lus par mapping
+		mappedDataTableDriver = mapping->GetDataTableDriver();
+		if (mappedDataTableDriver != NULL and mappedDataTableDriver->GetDataTableName() != "" and
+		    not mappedDataTableDriver->GetSilentMode() and mappedDataTableDriver->GetVerboseMode())
+		{
+			errorMessage = new Error;
+
+			// On ne passe par mappedDataTableDriver->GetObjectLabel() pour eviter d'avoir un numero de
+			// record
+			errorMessage->Initialize(
+			    Error::GravityMessage, "", "",
+			    sTmp + "  Table " + mappedDataTableDriver->GetDataTableName() + " " +
+				"Records: " + LongintToReadableString(mappedDataTableDriver->GetUsedRecordNumber()));
+			oaPhysicalMessages->Add(errorMessage);
+		}
+	}
 }
 
 void KWMTDatabase::PhysicalReadAfterEndOfDatabase()
@@ -1011,131 +1271,6 @@ void KWMTDatabase::PhysicalReadAfterEndOfDatabase()
 			break;
 	}
 	ensure(IsPhysicalEnd() or bIsError);
-}
-
-void KWMTDatabase::PhysicalSkip()
-{
-	// Saut d'un enregistrement sur la table principale
-	GetMainMapping()->GetDataTableDriver()->Skip();
-	bIsError = bIsError or GetMainMapping()->GetDataTableDriver()->IsError();
-
-	// Memorisation inconditionnelle de la cle du dernier enregistremnt lu, dans le cas d'une classe principale,
-	// meme si l'objet n'a pas pu etre lu
-	// Cela permet de gere les lignes dupliquees, que l'objet soit lu ou non (a cause d'une erreur de parsing)
-	assert(GetMainMapping()->GetDataTableDriver()->GetClass()->GetName() == kwcClass->GetName());
-	assert(GetMainMapping()->GetDataTableDriver()->GetClass()->GetRoot() == kwcClass->GetRoot());
-	if (kwcClass->IsUnique())
-	{
-		assert(GetMainMapping()->GetDataTableDriver()->GetLastReadMainKey()->GetSize() ==
-		       GetMainMapping()->GetDataTableDriver()->GetClass()->GetKeyAttributeNumber());
-		GetMainMapping()->SetLastReadKey(GetMainMapping()->GetDataTableDriver()->GetLastReadMainKey());
-	}
-
-	// Attention, il n'est pas possible de propager les skip sur les sous-tables
-	// Consequence: pas de warning quand un objet d'une sous-table a une cle superieure a celle de l'objet
-	//  principal courant
-	// Memorisation du nombre d'enregistrement sautes pour gerer ce cas
-	nSkippedRecordNumber++;
-
-	// Lecture apres la fin de la base pour effectuer des controles
-	if (not bIsError and GetMainMapping()->GetDataTableDriver()->IsEnd())
-		PhysicalReadAfterEndOfDatabase();
-}
-
-void KWMTDatabase::PhysicalWrite(const KWObject* kwoObject)
-{
-	// Ecriture d'un enregistrement de la table principale
-	DMTMPhysicalWrite(GetMainMapping(), kwoObject);
-}
-
-boolean KWMTDatabase::PhysicalClose()
-{
-	boolean bOk;
-
-	// Fermeture de la base et de toutes ses sous-bases
-	bOk = DMTMPhysicalClose(GetMainMapping());
-	nSkippedRecordNumber = 0;
-
-	// Destruction des objets references
-	PhysicalDeleteAllReferenceObjects();
-	return bOk;
-}
-
-void KWMTDatabase::PhysicalDeleteDatabase()
-{
-	// Destruction des tables de la hierarchie principale, hors classe referencees
-	DMTMPhysicalDeleteDatabase(GetMainMapping());
-}
-
-longint KWMTDatabase::GetPhysicalEstimatedObjectNumber()
-{
-	longint lPhysicalEstimatedObjectNumber;
-
-	require(GetMainMapping()->GetDataTableDriver() == NULL);
-
-	// Parametrage du mapping principal
-	GetMainMapping()->SetDataTableDriver(CreateDataTableDriver(GetMainMapping()));
-	GetMainMapping()->GetDataTableDriver()->SetDataTableName(GetMainMapping()->GetDataTableName());
-	GetMainMapping()->GetDataTableDriver()->SetClass(
-	    KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName()));
-
-	// Appel de la methode du driver
-	lPhysicalEstimatedObjectNumber = GetMainMapping()->GetDataTableDriver()->GetEstimatedObjectNumber();
-
-	// Nettoyage (attention a nettoyer le driver avant de le detruire)
-	GetMainMapping()->GetDataTableDriver()->SetDataTableName("");
-	GetMainMapping()->GetDataTableDriver()->SetClass(NULL);
-	delete GetMainMapping()->GetDataTableDriver();
-	GetMainMapping()->SetDataTableDriver(NULL);
-	return lPhysicalEstimatedObjectNumber;
-}
-
-double KWMTDatabase::GetPhysicalReadPercentage() const
-{
-	require(GetMainMapping()->GetDataTableDriver() != NULL);
-	return GetMainMapping()->GetDataTableDriver()->GetReadPercentage();
-}
-
-longint KWMTDatabase::GetPhysicalRecordIndex() const
-{
-	if (GetMainMapping()->GetDataTableDriver() != NULL)
-		return GetMainMapping()->GetDataTableDriver()->GetRecordIndex();
-	else
-		return 0;
-}
-
-void KWMTDatabase::CollectPhysicalStatsMessages(ObjectArray* oaPhysicalMessages)
-{
-	KWMTDatabaseMapping* mapping;
-	KWDataTableDriver* mappedDataTableDriver;
-	int i;
-	Error* errorMessage;
-	ALString sTmp;
-
-	require(oaPhysicalMessages != NULL);
-	require(oaPhysicalMessages->GetSize() == 0);
-
-	// Propagation des messages aux databases secondaires
-	for (i = 1; i < mappingManager.GetMappingNumber(); i++)
-	{
-		mapping = mappingManager.GetMappingAt(i);
-
-		// Nombre d'enregistrements lus par mapping
-		mappedDataTableDriver = mapping->GetDataTableDriver();
-		if (mappedDataTableDriver != NULL and mappedDataTableDriver->GetDataTableName() != "" and
-		    not mappedDataTableDriver->GetSilentMode() and mappedDataTableDriver->GetVerboseMode())
-		{
-			errorMessage = new Error;
-
-			// On ne passe par mappedDataTableDriver->GetObjectLabel() pour eviter d'avoir un numero de
-			// record
-			errorMessage->Initialize(
-			    Error::GravityMessage, "", "",
-			    sTmp + "  Table " + mappedDataTableDriver->GetDataTableName() + " " +
-				"Records: " + LongintToReadableString(mappedDataTableDriver->GetUsedRecordNumber()));
-			oaPhysicalMessages->Add(errorMessage);
-		}
-	}
 }
 
 void KWMTDatabase::DeletePhysicalClass()

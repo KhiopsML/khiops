@@ -15,9 +15,8 @@ class KWMTDatabaseMappingManager;
 
 ////////////////////////////////////////////////////////////
 // Classe KWMTDatabaseMapping
-// Specialisation de KWDataPath pour la partie logique d'un schema-multi-table,
-// en permettant de specifier un fichier de donnees par data path
-// Service de gestion de la lecture des objet d'un schema-multi-tables
+// Specialisation de KWDataPath pour associer un fichier aux data paths d'une base multi-table.
+// Les mappings natifs servent aux entrees et sorties, les mappings derives aux sorties.
 class KWMTDatabaseMapping : public KWDataPath
 {
 public:
@@ -104,7 +103,9 @@ protected:
 
 ////////////////////////////////////////////////////////////
 // Classe KWMTDatabaseMappingManager
-// Specialisation dans le cas de KWMTDatabaseMapping
+// Specialisation de KWDataPathManager gerant les mappings natifs d'une base multi-table.
+// Ces mappings, utilisables en lecture comme en ecriture, associent un fichier a chaque
+// chemin de donnees natif de la base.
 class KWMTDatabaseMappingManager : public KWDataPathManager
 {
 public:
@@ -145,6 +146,87 @@ public:
 	// Libelles utilisateur redefinis pour etre ceux de la base de donnee
 	const ALString GetClassLabel() const override;
 	const ALString GetObjectLabel() const override;
+};
+
+////////////////////////////////////////////////////////////
+// Classe KWMTDatabaseDerivedMappingManager
+// Specialisation de KWDataPathManager exposant les mappings des chemins de donnees
+// issus de la table principale, entierement utilises et contenant au moins une relation derivee.
+// Les chemins s'arretent avant les references aux tables externes.
+// Ces mappings, utilisables uniquement en ecriture, permettent de parametrer leurs fichiers de sortie.
+class KWMTDatabaseDerivedMappingManager : public KWDataPathManager
+{
+public:
+	// Constructeur
+	KWMTDatabaseDerivedMappingManager();
+	~KWMTDatabaseDerivedMappingManager();
+
+	// Initialisation du mapping principal
+	// Memoire: le mapping en parametre appartient a l'appele apres l'execution de la methode
+	void InitializeMainMapping(KWMTDatabaseMapping* mapping);
+	boolean IsMainMappingInitialized() const;
+
+	// Acces au mapping principal
+	KWMTDatabaseMapping* GetMainMapping() const;
+
+	// Gestion des parcours incluant les relations derivees
+	boolean IsRuleCreationManaged() const override;
+
+	////////////////////////////////////////////////////////////////////////
+	// Acces aux mappings dont le chemin contient une relation derivee
+
+	// Nombre de mappings derives
+	int GetDerivedTableMappingNumber() const;
+
+	// Acces au tableau des mappings derives
+	ObjectArray* GetDerivedTableMappings();
+
+	// Recherche d'un mapping derive par son chemin
+	KWMTDatabaseMapping* LookupDerivedTableMapping(const ALString& sDataPath) const;
+
+	////////////////////////////////////////////////////////
+	// Divers
+
+	// Creation pour renvoyer une instance du meme type dynamique
+	KWDataPathManager* Create() const override;
+
+	// Calcul des seuls data paths issus de la table principale et mise a jour de la vue des mappings derives
+	void ComputeAllDataPaths(const KWClass* mainClass) override;
+
+	// Copie avec reconstruction de la vue des mappings derives
+	void CopyFrom(const KWDataPathManager* aSource) override;
+
+	// Reinitialisation du gestionnaire et de la vue des mappings derives
+	void Reset() override;
+
+	// Verification de la validite des specifications de mapping par data path
+	boolean CheckPartially(boolean bWriteOnly) const;
+
+	// Memoire utilisee par le gestionnaire et son createur de data path
+	longint GetUsedMemory() const override;
+
+	// Libelles utilisateur redefinis pour etre ceux de la base de donnee
+	const ALString GetClassLabel() const override;
+	const ALString GetObjectLabel() const override;
+
+	/////////////////////////////
+	//// Implementation
+protected:
+	// Le graphe est construit uniquement depuis la table principale, y compris les chemins natifs
+	// intermediaires necessaires pour atteindre une relation derivee plus profonde. Ce gestionnaire
+	// conserve ce graphe et construit ensuite une vue non proprietaire contenant chaque chemin qui
+	// traverse au moins une relation derivee et dont tous les attributs sont utilises.
+	// La vue ne supprime ni ne deduplique les mappings du graphe.
+
+	// Active le parcours des chemins derives exportables depuis la seule table principale,
+	// y compris les references locales, en s'arretant avant les references aux tables externes
+	boolean IsDerivedPathManaged() const override;
+
+	// Reconstruit la vue des mappings derives entierement utilises
+	void RebuildDerivedTableMappingsView();
+
+	// Pointeurs vers les mappings derives du graphe complet
+	ObjectArray oaDerivedTableMappings;
 };
 
 ////////////////////////////////////////////////////////////
@@ -197,27 +279,32 @@ inline int KWMTDatabaseMapping::GetMappedAttributeType() const
 
 inline void KWMTDatabaseMapping::SetLastReadObject(KWObject* kwoObject)
 {
+	require(not GetDerivedPath());
 	kwoLastReadObject = kwoObject;
 }
 
 inline KWObject* KWMTDatabaseMapping::GetLastReadObject()
 {
+	require(not GetDerivedPath());
 	return kwoLastReadObject;
 }
 
 inline void KWMTDatabaseMapping::SetLastReadKey(const KWObjectKey* objectKey)
 {
+	require(not GetDerivedPath());
 	require(objectKey != NULL);
 	lastReadObjectKey.CopyFrom(objectKey);
 }
 
 inline const KWObjectKey* KWMTDatabaseMapping::GetLastReadKey() const
 {
+	require(not GetDerivedPath());
 	return &lastReadObjectKey;
 }
 
 inline void KWMTDatabaseMapping::CleanLastReadKey()
 {
+	require(not GetDerivedPath());
 	lastReadObjectKey.SetSize(0);
 }
 
@@ -235,6 +322,27 @@ inline void KWMTDatabaseMappingManager::InitializeMainMapping(KWMTDatabaseMappin
 inline boolean KWMTDatabaseMappingManager::IsMainMappingInitialized() const
 {
 	return mainDataPath != NULL and oaDataPaths.GetSize() > 0 and oaDataPaths.GetAt(0) == mainDataPath;
+}
+
+inline void KWMTDatabaseDerivedMappingManager::InitializeMainMapping(KWMTDatabaseMapping* mapping)
+{
+	require(mainDataPath == NULL);
+	require(GetDataPathNumber() == 0);
+	require(mapping != NULL);
+
+	mainDataPath = mapping;
+	oaDataPaths.Add(mainDataPath);
+	odDataPaths.SetAt(mapping->GetDataPath(), mapping);
+}
+
+inline boolean KWMTDatabaseDerivedMappingManager::IsMainMappingInitialized() const
+{
+	return mainDataPath != NULL and oaDataPaths.GetSize() > 0 and oaDataPaths.GetAt(0) == mainDataPath;
+}
+
+inline KWMTDatabaseMapping* KWMTDatabaseDerivedMappingManager::GetMainMapping() const
+{
+	return cast(KWMTDatabaseMapping*, mainDataPath);
 }
 
 inline int KWMTDatabaseMappingManager::GetMappingNumber() const
