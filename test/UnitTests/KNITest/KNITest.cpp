@@ -14,7 +14,7 @@
 #define MAXITER 1000
 #define MAXBUFFERSIZE 1000
 
-// Test side effetcts with Iris dataset
+// Test side effects with Iris dataset
 void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName, const char* sInputFileName)
 {
 	int nRetCode;
@@ -25,6 +25,7 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 	int ivStreamHandles[MAXITER];
 	char sHeaderLine[MAXBUFFERSIZE];
 	char sOutputRecord[MAXBUFFERSIZE];
+	const char* sErrorLabel;
 
 	assert(sDictionaryFileName != NULL);
 	assert(sDictionaryName != NULL);
@@ -50,7 +51,8 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 		// Correct record
 		nRetCode = KNIRecodeStreamRecord(hStream, "5.1	3.5	1.4	0.2	Iris-setosa", sOutputRecord,
 						 MAXBUFFERSIZE);
-		printf("Recode stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record %s: %d\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// Correct record
 		nRetCode = KNIRecodeStreamRecord(hStream, "5.9	3.0	5.1	1.8	Iris-virginica", sOutputRecord,

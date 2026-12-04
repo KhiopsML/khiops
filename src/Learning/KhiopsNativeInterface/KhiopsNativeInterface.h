@@ -354,6 +354,11 @@ extern "C"
 	 */
 	KNI_API int KNISetLogFileName(const char* sLogFileName);
 
+	/*
+	* Get the error label from the error code
+	*/
+	KNI_API const char* KNIErrorLabel(int nErrorCode);
+
 	/* Use of C linkage from C++ */
 #ifdef __cplusplus
 } /* extern "C" */
