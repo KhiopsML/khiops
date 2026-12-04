@@ -15,9 +15,8 @@ class KWMTDatabaseMappingManager;
 
 ////////////////////////////////////////////////////////////
 // Classe KWMTDatabaseMapping
-// Specialisation de KWDataPath pour la partie logique d'un schema-multi-table,
-// en permettant de specifier un fichier de donnees par data path
-// Service de gestion de la lecture des objet d'un schema-multi-tables
+// Specialisation de KWDataPath pour associer un fichier aux data paths d'une base multi-table.
+// Les mappings natifs servent aux entrees et sorties, les mappings derives aux sorties.
 class KWMTDatabaseMapping : public KWDataPath
 {
 public:
@@ -148,6 +147,76 @@ public:
 };
 
 ////////////////////////////////////////////////////////////
+// Classe KWMTDatabaseDerivedMappingManager
+// Specialisation directe de KWDataPathManager pour parcourir les relations derivees
+// Les mappings restent des instances de KWMTDatabaseMapping
+class KWMTDatabaseDerivedMappingManager : public KWDataPathManager
+{
+public:
+	// Constructeur
+	KWMTDatabaseDerivedMappingManager();
+	~KWMTDatabaseDerivedMappingManager();
+
+	// Gestion des parcours incluant les relations derivees
+	boolean IsRuleCreationManaged() const override;
+
+	////////////////////////////////////////////////////////////////////////
+	// Acces aux mappings dont le chemin contient une relation derivee
+
+	// Nombre de mappings derives
+	int GetDerivedTableMappingNumber() const;
+
+	// Acces au tableau des mappings derives
+	ObjectArray* GetDerivedTableMappings();
+
+	// Recherche d'un mapping derive par son chemin
+	KWMTDatabaseMapping* LookupDerivedTableMapping(const ALString& sDataPath) const;
+
+	////////////////////////////////////////////////////////
+	// Divers
+
+	// Creation pour renvoyer une instance du meme type dynamique
+	KWDataPathManager* Create() const override;
+
+	// Calcul des data paths et mise a jour de la vue des mappings derives
+	void ComputeAllDataPaths(const KWClass* mainClass) override;
+
+	// Copie avec reconstruction de la vue des mappings derives
+	void CopyFrom(const KWDataPathManager* aSource) override;
+
+	// Reinitialisation du gestionnaire et de la vue des mappings derives
+	void Reset() override;
+
+	// Verification de la validite des specifications de mapping par data path
+	boolean CheckPartially(boolean bWriteOnly) const;
+
+	// Memoire utilisee par le gestionnaire et son createur de data path
+	longint GetUsedMemory() const override;
+
+	// Libelles utilisateur redefinis pour etre ceux de la base de donnee
+	const ALString GetClassLabel() const override;
+	const ALString GetObjectLabel() const override;
+
+	/////////////////////////////
+	//// Implementation
+protected:
+	// KWDataPathManager construit le graphe complet, y compris les chemins natifs intermediaires
+	// necessaires pour atteindre une relation derivee plus profonde. Ce gestionnaire conserve ce
+	// graphe et construit ensuite une vue non proprietaire contenant chaque chemin qui traverse
+	// au moins une relation derivee et dont tous les attributs sont utilises. La vue ne supprime
+	// ni ne deduplique les mappings du graphe complet.
+
+	// Indique si les relations de reference sont parcourues sous un chemin derive
+	boolean IsDerivedPathManaged() const override;
+
+	// Reconstruit la vue des mappings derives entierement utilises
+	void RebuildDerivedTableMappingsView();
+
+	// Pointeurs vers les mappings derives du graphe complet
+	ObjectArray oaDerivedTableMappings;
+};
+
+////////////////////////////////////////////////////////////
 // Implementations inline
 
 inline const ALString& KWMTDatabaseMapping::GetDataTableName() const
@@ -197,27 +266,32 @@ inline int KWMTDatabaseMapping::GetMappedAttributeType() const
 
 inline void KWMTDatabaseMapping::SetLastReadObject(KWObject* kwoObject)
 {
+	require(not GetDerivedPath());
 	kwoLastReadObject = kwoObject;
 }
 
 inline KWObject* KWMTDatabaseMapping::GetLastReadObject()
 {
+	require(not GetDerivedPath());
 	return kwoLastReadObject;
 }
 
 inline void KWMTDatabaseMapping::SetLastReadKey(const KWObjectKey* objectKey)
 {
+	require(not GetDerivedPath());
 	require(objectKey != NULL);
 	lastReadObjectKey.CopyFrom(objectKey);
 }
 
 inline const KWObjectKey* KWMTDatabaseMapping::GetLastReadKey() const
 {
+	require(not GetDerivedPath());
 	return &lastReadObjectKey;
 }
 
 inline void KWMTDatabaseMapping::CleanLastReadKey()
 {
+	require(not GetDerivedPath());
 	lastReadObjectKey.SetSize(0);
 }
 

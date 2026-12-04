@@ -72,6 +72,12 @@ public:
 	virtual void SetCreatedObjects(boolean bValue);
 
 	////////////////////////////////////////////////////////////////
+	// Gestion des data paths contenant une relation derivee
+	// Indique si le data path contient au moins une relation derivee
+	boolean GetDerivedPath() const;
+	void SetDerivedPath(boolean bValue);
+
+	////////////////////////////////////////////////////////////////
 	// Data path, identifiant calcule a partir de la specification
 	// Les elements du data path sont formattes si necessaire,
 	// dans le cas ou ils contiennt des caracteres '`' ou '/'
@@ -217,6 +223,7 @@ protected:
 
 	// Attributs de la classe
 	boolean bExternalTable;
+	boolean bDerivedPath;
 	ALString sOriginClassName;
 	StringVector svAttributeNames;
 	IntVector ivAttributeTypes;
@@ -237,8 +244,8 @@ public:
 	KWDataPathManager();
 	~KWDataPathManager();
 
-	// Indique que la classe gere les data paths correspondant a des instances crees par des regles de creation d'instance
-	boolean IsRuleCreationManaged() const;
+	// Indique si le gestionnaire prend en compte les relations derivees lors du parcours
+	virtual boolean IsRuleCreationManaged() const;
 
 	// Calcul de tous les data paths a partir du dictionnaire principal d'une base multi-table
 	virtual void ComputeAllDataPaths(const KWClass* mainClass);
@@ -249,7 +256,7 @@ public:
 	int ComputeAllDataPathNumber(const KWClass* mainClass, boolean bIncludingReferences) const;
 
 	// Reinitialisation
-	void Reset();
+	virtual void Reset();
 
 	////////////////////////////////////////////////////////
 	// Acces aux resultats d'analyse
@@ -314,6 +321,9 @@ public:
 	////////////////////////////////////////////////////////
 	//// Implementation
 protected:
+	// Indique si les parcours incluent les relations derivees qui ne creent pas d'instances
+	virtual boolean IsDerivedPathManaged() const;
+
 	// Calcul recursif des data paths
 	// Le data path est une chaine avec ses data paths composants.
 	// Le tableau exhaustif des data paths est egalement egalement mis a jour
@@ -323,9 +333,9 @@ protected:
 	// Les classes creees analysees sont egalement memorisees dans un dictionnaire, pour eviter des analyses multiples
 	KWDataPath* CreateDataPath(ObjectDictionary* odReferenceClasses, ObjectArray* oaRankedReferenceClasses,
 				   ObjectDictionary* odAnalysedCreatedClasses, const KWClass* mappedClass,
-				   boolean bIsExternalTable, boolean bCreatedObjects, const ALString& sOriginClassName,
-				   StringVector* svAttributeNames, IntVector* ivAttributeTypes,
-				   ObjectArray* oaCreatedDataPaths);
+				   boolean bIsExternalTable, boolean bCreatedObjects, boolean bDerivedPath,
+				   const ALString& sOriginClassName, StringVector* svAttributeNames,
+				   IntVector* ivAttributeTypes, ObjectArray* oaCreatedDataPaths);
 
 	// Test si un dictionnaire est utilise dans un data path
 	// Permet d'eviter de creer un data path recursif
@@ -366,6 +376,16 @@ inline boolean KWDataPath::GetExternalTable() const
 inline void KWDataPath::SetExternalTable(boolean bValue)
 {
 	bExternalTable = bValue;
+}
+
+inline boolean KWDataPath::GetDerivedPath() const
+{
+	return bDerivedPath;
+}
+
+inline void KWDataPath::SetDerivedPath(boolean bValue)
+{
+	bDerivedPath = bValue;
 }
 
 inline const ALString& KWDataPath::GetOriginClassName() const

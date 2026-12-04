@@ -13,6 +13,7 @@
 KWDataPath::KWDataPath()
 {
 	bExternalTable = false;
+	bDerivedPath = false;
 	dataPathManager = NULL;
 }
 
@@ -308,6 +309,7 @@ void KWDataPath::CopyFrom(const KWDataPath* aSource)
 	require(aSource != NULL);
 
 	bExternalTable = aSource->bExternalTable;
+	bDerivedPath = aSource->bDerivedPath;
 	sOriginClassName = aSource->sOriginClassName;
 	svAttributeNames.CopyFrom(&aSource->svAttributeNames);
 	ivAttributeTypes.CopyFrom(&aSource->ivAttributeTypes);
@@ -363,10 +365,16 @@ int KWDataPath::Compare(const KWDataPath* aSource) const
 boolean KWDataPath::Check() const
 {
 	boolean bOk = true;
+	boolean bRuleCreationManaged;
 	KWClass* kwcCurrentClass;
 	KWAttribute* currentAttribute;
 	int nAttribute;
 	ALString sTmp;
+
+	// Le gestionnaire definit le mode de validation des data paths qu'il gere.
+	bRuleCreationManaged = IsRuleCreationManaged();
+	if (dataPathManager != NULL)
+		bRuleCreationManaged = dataPathManager->IsRuleCreationManaged();
 
 	// Le DataPathClassName doit etre non vide
 	if (sOriginClassName.GetLength() == 0)
@@ -455,15 +463,15 @@ boolean KWDataPath::Check() const
 			else if (currentAttribute->GetDerivationRule() != NULL)
 			{
 				// Erreur si les regles de creation d'instances ne sont pas autorisees
-				if (not IsRuleCreationManaged())
+				if (not bRuleCreationManaged)
 				{
 					AddError(sTmp + "Variable " + GetDataPathAttributeNameAt(nAttribute) +
 						 " at index " + IntToString(nAttribute + 1) +
 						 " in data path should be native");
 					bOk = false;
 				}
-				// Sinon, erreur si la regle est une regle de reference, qui ne cree pas d'instances
-				else if (currentAttribute->GetDerivationRule()->GetReference())
+				// Sinon, erreur si un chemin non derive utilise une regle de reference, qui ne cree pas d'instances
+				else if (not GetDerivedPath() and currentAttribute->GetDerivationRule()->GetReference())
 				{
 					AddError(sTmp + "Variable " + GetDataPathAttributeNameAt(nAttribute) +
 						 " at index " + IntToString(nAttribute + 1) +
@@ -616,7 +624,7 @@ void KWDataPathManager::ComputeAllDataPaths(const KWClass* mainClass)
 	assert(svAttributeName.GetSize() == 0);
 	mainDataPath =
 	    CreateDataPath(&odReferenceClasses, &oaRankedReferenceClasses, &odAnalysedCreatedClasses, mainClass, false,
-			   false, mainClass->GetName(), &svAttributeName, &ivAttributeTypes, &oaDataPaths);
+			   false, false, mainClass->GetName(), &svAttributeName, &ivAttributeTypes, &oaDataPaths);
 	assert(svAttributeName.GetSize() == 0);
 
 	// Parcours des classes referencees pour creer leur mapping
@@ -640,7 +648,7 @@ void KWDataPathManager::ComputeAllDataPaths(const KWClass* mainClass)
 			oaWorkingCreatedDataPaths.RemoveAll();
 			assert(svAttributeName.GetSize() == 0);
 			dataPath = CreateDataPath(&odWorkingReferenceClasses, &oaWorkingRankedReferenceClasses,
-						  &odWorkingAnalysedCreatedClasses, referenceClass, true, false,
+						  &odWorkingAnalysedCreatedClasses, referenceClass, true, false, false,
 						  referenceClass->GetName(), &svAttributeName, &ivAttributeTypes,
 						  &oaWorkingCreatedDataPaths);
 			assert(svAttributeName.GetSize() == 0);
@@ -678,7 +686,7 @@ void KWDataPathManager::ComputeAllDataPaths(const KWClass* mainClass)
 				// Contexte: table externe, non cree par une regle de derivation
 				assert(svAttributeName.GetSize() == 0);
 				dataPath = CreateDataPath(&odReferenceClasses, &oaRankedReferenceClasses,
-							  &odAnalysedCreatedClasses, referenceClass, true, false,
+							  &odAnalysedCreatedClasses, referenceClass, true, false, false,
 							  referenceClass->GetName(), &svAttributeName,
 							  &ivAttributeTypes, oaCreatedDataPaths);
 				assert(svAttributeName.GetSize() == 0);
@@ -793,6 +801,8 @@ void KWDataPathManager::CopyFrom(const KWDataPathManager* aSource)
 	{
 		dataPath = cast(KWDataPath*, aSource->oaDataPaths.GetAt(i));
 		dataPathCopy = cast(KWDataPath*, dataPath->Clone());
+		// Le data path doit etre rattache au gestionnaire copie.
+		dataPathCopy->SetDataPathManager(this);
 		oaDataPaths.Add(dataPathCopy);
 		odDataPaths.SetAt(dataPathCopy->GetDataPath(), dataPathCopy);
 	}
@@ -969,10 +979,15 @@ longint KWDataPathManager::GetUsedMemory() const
 	return lUsedMemory;
 }
 
+boolean KWDataPathManager::IsDerivedPathManaged() const
+{
+	return false;
+}
+
 KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClasses,
 					      ObjectArray* oaRankedReferenceClasses,
 					      ObjectDictionary* odAnalysedCreatedClasses, const KWClass* mappedClass,
-					      boolean bIsExternalTable, boolean bCreatedObjects,
+					      boolean bIsExternalTable, boolean bCreatedObjects, boolean bDerivedPath,
 					      const ALString& sOriginClassName, StringVector* svAttributeNames,
 					      IntVector* ivAttributeTypes, ObjectArray* oaCreatedDataPaths)
 {
@@ -993,14 +1008,16 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 	require(svAttributeNames != NULL);
 	require(ivAttributeTypes != NULL);
 	require(svAttributeNames->GetSize() == ivAttributeTypes->GetSize());
-	require(not mappedClass->GetRoot() or mappedClass->GetName() == sOriginClassName);
-	require(not mappedClass->GetRoot() or svAttributeNames->GetSize() == 0);
+	require(not mappedClass->GetRoot() or mappedClass->GetName() == sOriginClassName or
+		(bDerivedPath and svAttributeNames->GetSize() > 0));
+	require(not mappedClass->GetRoot() or svAttributeNames->GetSize() == 0 or bDerivedPath);
 	require(oaCreatedDataPaths != NULL);
 
 	// Creation et initialisation d'un dataPath
 	dataPath = dataPathCreator->Create();
 	dataPath->SetExternalTable(bIsExternalTable);
-	if (IsRuleCreationManaged())
+	dataPath->SetDerivedPath(bDerivedPath);
+	if (dataPathCreator->IsRuleCreationManaged())
 		dataPath->SetCreatedObjects(bCreatedObjects);
 	dataPath->SetClassName(mappedClass->GetName());
 	dataPath->SetOriginClassName(sOriginClassName);
@@ -1048,8 +1065,8 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 					ivAttributeTypes->Add(attribute->GetType());
 					componentDataPath = CreateDataPath(
 					    odReferenceClasses, oaRankedReferenceClasses, odAnalysedCreatedClasses,
-					    attribute->GetClass(), bIsExternalTable, bCreatedObjects, sOriginClassName,
-					    svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
+					    attribute->GetClass(), bIsExternalTable, bCreatedObjects, bDerivedPath,
+					    sOriginClassName, svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
 					svAttributeNames->SetSize(svAttributeNames->GetSize() - 1);
 					ivAttributeTypes->SetSize(ivAttributeTypes->GetSize() - 1);
 
@@ -1057,9 +1074,9 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 					dataPath->GetComponents()->Add(componentDataPath);
 				}
 			}
-			// Cas d'un attribut issue d'une regle de creation de table, pour rechercher
-			// les classes referencees depuis les tables creees par des regles
-			else if (not attribute->GetReference())
+			// Cas d'un attribut derive de type relation
+			// Le gestionnaire des mappings derives inclut aussi les relations de reference
+			else if (not attribute->GetReference() or (IsDerivedPathManaged() and bDerivedPath))
 			{
 				assert(attribute->GetAnyDerivationRule() != NULL);
 
@@ -1072,7 +1089,9 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 					ivAttributeTypes->Add(attribute->GetType());
 					componentDataPath = CreateDataPath(
 					    odReferenceClasses, oaRankedReferenceClasses, odAnalysedCreatedClasses,
-					    attribute->GetClass(), bIsExternalTable, true, sOriginClassName,
+					    attribute->GetClass(), bIsExternalTable,
+					    bCreatedObjects or not attribute->GetReference(),
+					    bDerivedPath or not attribute->GetReference(), sOriginClassName,
 					    svAttributeNames, ivAttributeTypes, oaCreatedDataPaths);
 					svAttributeNames->SetSize(svAttributeNames->GetSize() - 1);
 					ivAttributeTypes->SetSize(ivAttributeTypes->GetSize() - 1);
