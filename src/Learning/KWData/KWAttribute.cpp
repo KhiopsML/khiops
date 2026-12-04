@@ -519,6 +519,8 @@ void KWAttribute::Write(ostream& ost) const
 	int i;
 
 	// Commentaires
+	if (GetComments()->GetSize() > 0)
+		ost << "\n";
 	for (i = 0; i < GetComments()->GetSize(); i++)
 		ost << "\t// " << GetComments()->GetAt(i) << "\n";
 

@@ -2235,6 +2235,8 @@ void KWClass::Write(ostream& ost) const
 	ost << "\n";
 	if (GetLabel() != "")
 		ost << "// " << GetLabel() << "\n";
+	if (GetComments()->GetSize() > 0)
+		ost << "\n";
 	for (i = 0; i < GetComments()->GetSize(); i++)
 		ost << "// " << GetComments()->GetAt(i) << "\n";
 	if (GetRoot())
@@ -2277,7 +2279,9 @@ void KWClass::Write(ostream& ost) const
 		GetNextAttribute(attribute);
 	}
 
-	// Commentaire internes
+	// Commentaires internes
+	if (GetInternalComments()->GetSize() > 0)
+		ost << "\n";
 	for (i = 0; i < GetInternalComments()->GetSize(); i++)
 		ost << "\t// " << GetInternalComments()->GetAt(i) << "\n";
 	ost << "};\n";

@@ -803,6 +803,8 @@ void KWAttributeBlock::Write(ostream& ost) const
 	int i;
 
 	// Commentaires precedant le debut du bloc
+	if (GetComments()->GetSize() > 0)
+		ost << "\n";
 	for (i = 0; i < GetComments()->GetSize(); i++)
 		ost << "\t// " << GetComments()->GetAt(i) << "\n";
 	ost << "\t{\n";
@@ -824,6 +826,8 @@ void KWAttributeBlock::Write(ostream& ost) const
 	}
 
 	// Commentaires internes precedents la fin du bloc
+	if (GetInternalComments()->GetSize() > 0)
+		ost << "\n";
 	for (i = 0; i < GetInternalComments()->GetSize(); i++)
 		ost << "\t// " << GetInternalComments()->GetAt(i) << "\n";
 	ost << "\t}";
