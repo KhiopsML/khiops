@@ -159,7 +159,7 @@ void KWDatabaseTransferView::Open()
 	ALString sClassNames;
 	ALString sNonStorableClassNames;
 	KWMTDatabaseMappingManager mappingManager;
-	const int nMaxTotalShownLineNumber = 12;
+	const int nMaxTotalShownLineNumber = 10;
 	int nMaxInputNativeRelationAttributeNumber;
 	int nMaxOutputNativeRelationAttributeNumber;
 	int i;

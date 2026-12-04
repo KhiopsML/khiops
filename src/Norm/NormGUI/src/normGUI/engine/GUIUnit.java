@@ -693,9 +693,9 @@ import javax.swing.UIManager;
                 actionPanel.setBackground(background);
 
                 // Bordure Top du panneau d'action
-                actionPanel.setBorder(
-                  BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, borderColor),
-                                                     BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+                actionPanel.setBorder(BorderFactory.createCompoundBorder(
+                  BorderFactory.createMatteBorder(1, 0, 0, 0, borderColor),
+                  GUIObject.createEmptyBorder("Norm.actionPanel.padding", new Insets(6, 8, 6, 8))));
                 return actionPanel;
         }
 
@@ -1323,7 +1323,8 @@ import javax.swing.UIManager;
                 GridBagLayout gridbag = new GridBagLayout();
                 GridBagConstraints constraints = new GridBagConstraints();
                 constraints.fill = GridBagConstraints.BOTH;
-                constraints.insets = new Insets(3, 3, 3, 3);
+                int componentSpacing = GUIObject.getUIInt("Norm.componentSpacing", 3);
+                constraints.insets = new Insets(componentSpacing, componentSpacing, componentSpacing, componentSpacing);
 
                 // On cree le panel central dans un scrollpane qu'on ajoute a la fanetre
                 centerPanel = new JPanel(gridbag);

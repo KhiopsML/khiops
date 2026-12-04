@@ -13,6 +13,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import normGUI.engine.GUIBooleanElement;
+import normGUI.engine.GUIObject;
 
 /**
  * Represente l'element graphique correspondant au style RadioButton. Affichage
@@ -36,7 +37,8 @@ public class GUIBooleanElementRadioButton extends GUIBooleanElement
                 // Button true
                 JRadioButton buttonTrue = new JRadioButton("true");
                 buttonTrue.setActionCommand("true");
-                buttonTrue.setMargin(new Insets(2, 0, 2, 2));
+                Insets margin = GUIObject.getUIInsets("Norm.radioButton.margin", new Insets(2, 0, 2, 2));
+                buttonTrue.setMargin(margin);
                 buttonTrue.setEnabled(getEditable());
                 setComponentHelpText(buttonTrue);
                 setComponentPreferredSize(buttonTrue, 10);
@@ -45,7 +47,7 @@ public class GUIBooleanElementRadioButton extends GUIBooleanElement
                 // Button false
                 JRadioButton buttonFalse = new JRadioButton("false");
                 buttonFalse.setActionCommand("false");
-                buttonFalse.setMargin(new Insets(2, 0, 2, 2));
+                buttonFalse.setMargin(margin);
                 buttonFalse.setEnabled(getEditable());
                 setComponentHelpText(buttonFalse);
                 setComponentPreferredSize(buttonFalse, 10);

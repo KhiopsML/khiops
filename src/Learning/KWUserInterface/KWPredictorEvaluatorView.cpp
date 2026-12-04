@@ -93,7 +93,7 @@ void KWPredictorEvaluatorView::Open(KWPredictorEvaluator* predictorEvaluator)
 	KWClassDomain* kwcdCurrentDomain;
 	KWClass* kwcClass;
 	KWMTDatabaseMappingManager mappingManager;
-	const int nMaxTotalShownLineNumber = 12;
+	const int nMaxTotalShownLineNumber = 10;
 	int nMaxInputNativeRelationAttributeNumber;
 	int nEvaluatedPredictorSpecNumber;
 	int i;

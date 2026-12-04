@@ -31,6 +31,7 @@ import normGUI.engine.GUIAction;
 import normGUI.engine.GUICard;
 import normGUI.engine.GUIData;
 import normGUI.engine.GUIIconLoader;
+import normGUI.engine.GUIObject;
 import normGUI.engine.GUIUnit;
 
 /**
@@ -146,6 +147,9 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
 
                         boolean displayTabbedPanes = false;
                         Border contentBorder = null;
+
+                        // Detection de la taille de l'ecran pour appliquer le style FlatLaf approprie
+                        String screenSizeName = GUIObject.getScreenSize().name().toLowerCase(java.util.Locale.ROOT);
                         tabbedPanes = new JTabbedPane();
                         // Si onglets de premier niveau, on applique le style topLevel pour FlatLaf
                         if (getParentUnit() == null) {
@@ -155,9 +159,11 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                                         contentBorder = scrollPane.getBorder();
                                         scrollPane.setBorder(null);
                                 }
-                                tabbedPanes.putClientProperty("FlatLaf.styleClass", "topLevel");
+                                tabbedPanes.putClientProperty("FlatLaf.styleClass",
+                                                              "topLevel " + screenSizeName + "TopLevel");
                         } else
-                                tabbedPanes.putClientProperty("FlatLaf.styleClass", "nested");
+                                tabbedPanes.putClientProperty("FlatLaf.styleClass",
+                                                              "nested " + screenSizeName + "Nested");
 
                         // S'il n'y a pas assez de place, les onglets sont scrollables
                         // ce qui permet de garder leur sequentialite
@@ -178,11 +184,21 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                                                         // On l'affiche dans un autre panel sans bordure
                                                         GridBagConstraints gbc = new GridBagConstraints();
                                                         gbc.fill = GridBagConstraints.BOTH;
-                                                        gbc.insets = new Insets(3, 3, 3, 3);
+                                                        int componentSpacing =
+                                                          GUIObject.getUIInt("Norm.componentSpacing", 3);
+                                                        gbc.insets = new Insets(componentSpacing,
+                                                                                componentSpacing,
+                                                                                componentSpacing,
+                                                                                componentSpacing);
                                                         JPanel jp = new JPanel(new GridBagLayout());
                                                         if (getParentUnit() == null)
                                                                 jp.setBorder(BorderFactory.createCompoundBorder(
-                                                                  BorderFactory.createEmptyBorder(15, 0, 0, 0),
+                                                                  BorderFactory.createEmptyBorder(
+                                                                    GUIObject.getUIInt("Norm.tabbedPanes.contentTop",
+                                                                                       15),
+                                                                    0,
+                                                                    0,
+                                                                    0),
                                                                   contentBorder));
                                                         jp.setName(guiData.getIdentifier());
                                                         guiUnit.graphicAddField(jp, gbc);
@@ -222,7 +238,10 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                                         constraints.insets = new Insets(0, 0, 0, 0);
                                 else
                                         constraints.insets =
-                                          new Insets(15, constraints.insets.left, 15, constraints.insets.right);
+                                          new Insets(GUIObject.getUIInt("Norm.tabbedPanes.contentTop", 15),
+                                                     constraints.insets.left,
+                                                     GUIObject.getUIInt("Norm.tabbedPanes.contentTop", 15),
+                                                     constraints.insets.right);
                                 panel.add(tabbedPanes, constraints);
                                 refreshMenus();
                                 tabbedPanes.addChangeListener(this);

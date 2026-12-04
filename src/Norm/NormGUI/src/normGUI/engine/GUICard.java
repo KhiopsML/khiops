@@ -155,13 +155,20 @@ public class GUICard extends GUIUnit
                                                                 gbc.fill = GridBagConstraints.BOTH;
                                                                 JPanel jp = new JPanel(new GridBagLayout());
                                                                 jp.setName(guiData.getIdentifier());
-                                                                gbc.insets = new Insets(3, 3, 3, 3);
+                                                                int componentSpacing =
+                                                                  GUIObject.getUIInt("Norm.componentSpacing", 3);
+                                                                gbc.insets = new Insets(componentSpacing,
+                                                                                        componentSpacing,
+                                                                                        componentSpacing,
+                                                                                        componentSpacing);
                                                                 jp.setBorder(BorderFactory.createCompoundBorder(
                                                                   BorderFactory.createTitledBorder(
                                                                     guiData.getLabel().isEmpty()
                                                                       ? ""
                                                                       : "  " + guiData.getLabel() + "  "),
-                                                                  BorderFactory.createEmptyBorder(5, 10, 10, 10)));
+                                                                  GUIObject.createEmptyBorder(
+                                                                    "Norm.card.content.padding",
+                                                                    new Insets(5, 10, 10, 10))));
                                                                 guiData.graphicAddField(jp, gbc);
                                                                 constraints.weightx = 1.0;
                                                                 constraints.weighty = 1.0;

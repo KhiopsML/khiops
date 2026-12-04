@@ -501,15 +501,25 @@ endfunction()
 function(add_khiops_jar)
   # Parse the function arguments
   set(options "")
-  set(oneValueArgs "NAME")
+  set(oneValueArgs "NAME" "LARGE_THEME" "MEDIUM_THEME" "SMALL_THEME")
   set(multiValueKwargs "JAVA_FILES" "IMAGES")
   cmake_parse_arguments(ADD_KHIOPS_JAR "${options}" "${oneValueArgs}" "${multiValueKwargs}" ${ARGN})
 
   # Add the JAR target with its resources and install
   message(STATUS "Setting up JAR ${ADD_KHIOPS_JAR_NAME}.jar")
+  set(resource_arguments RESOURCES NAMESPACE "images" ${ADD_KHIOPS_JAR_IMAGES})
+  if(ADD_KHIOPS_JAR_LARGE_THEME)
+    list(APPEND resource_arguments NAMESPACE "normGUI/themes/large" "${ADD_KHIOPS_JAR_LARGE_THEME}")
+  endif()
+  if(ADD_KHIOPS_JAR_MEDIUM_THEME)
+    list(APPEND resource_arguments NAMESPACE "normGUI/themes/medium" "${ADD_KHIOPS_JAR_MEDIUM_THEME}")
+  endif()
+  if(ADD_KHIOPS_JAR_SMALL_THEME)
+    list(APPEND resource_arguments NAMESPACE "normGUI/themes/small" "${ADD_KHIOPS_JAR_SMALL_THEME}")
+  endif()
   add_jar(
     "${ADD_KHIOPS_JAR_NAME}_jar" ${ADD_KHIOPS_JAR_JAVA_FILES}
-    OUTPUT_NAME ${ADD_KHIOPS_JAR_NAME} RESOURCES NAMESPACE "images" ${ADD_KHIOPS_JAR_IMAGES}
+    OUTPUT_NAME ${ADD_KHIOPS_JAR_NAME} ${resource_arguments}
     OUTPUT_DIR "${CMAKE_BINARY_DIR}/jars" COMPONENT KHIOPS)
   install_jar("${ADD_KHIOPS_JAR_NAME}_jar" DESTINATION usr/share/khiops)
 endfunction()
