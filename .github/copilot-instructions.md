@@ -67,6 +67,13 @@ When simplifying or refactoring, preserve behavior, including boundary cases. If
 
 When assessing whether a feature is unused, distinguish code references, tests, documentation and possible external usage. Report the scope and limits of the search; absence of local usage does not establish external compatibility.
 
+## Interaction and Design Decisions
+
+- Treat requests for opinions or recommendations as analysis-only unless implementation is explicitly requested.
+- When asked to cancel a change, revert only that change and preserve earlier work.
+- Before changing a method contract, inspect its callers and preserve valid existing use cases.
+- Evaluate encapsulation and cohesion alongside duplication; do not favor less code by default.
+
 ## Recommended: Use Specialized Agents
 
 For streamlined workflow:
