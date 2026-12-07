@@ -246,7 +246,7 @@ jobs:
               [[ ":$CLASSPATH_VALUE:" == *":$JAR_DIR/$JAR:"* ]]
             done
             grep -Eq '(^|[ ="])java[.]logging([ "]|$)' "$BIN_DIR/../jre/release"
-            test -f "$BIN_DIR/../doc/licenses/THIRD_PARTY_LICENSES.md"
+            test -f "$BIN_DIR/../doc/licenses/GUI_THIRD_PARTY_LICENSES.md"
           done
       - name: Check Khiops installation
         uses: $/.github/actions/test-khiops-install

@@ -167,7 +167,7 @@ Section "Install" SecInstall
 	SetOutPath "$INSTDIR\licenses"
 	File "${INTEL_MPI_LICENSES_DIR}\README.txt"
 	File "${INTEL_MPI_LICENSES_DIR}\Intel-MPI-LICENSE.txt"
-	File "..\..\..\THIRD_PARTY_LICENSES.md"
+	File "..\..\..\GUI_THIRD_PARTY_LICENSES.md"
 
 	# Install Docs
 	SetOutPath "$INSTDIR"

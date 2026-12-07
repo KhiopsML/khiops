@@ -4,11 +4,11 @@ Khiops:
     Khiops-LICENSE.txt
 
 Third-party components:
-    THIRD_PARTY_LICENSES.md
+    GUI_THIRD_PARTY_LICENSES.md
 
 Inside either application bundle:
     Contents/Resources/doc/licenses/Khiops-LICENSE.txt
-    Contents/Resources/doc/licenses/THIRD_PARTY_LICENSES.md
+    Contents/Resources/doc/licenses/GUI_THIRD_PARTY_LICENSES.md
 
 Bundled Java runtime:
     The complete JRE license and notice files are kept in:

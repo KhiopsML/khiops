@@ -1,4 +1,4 @@
-# Third-party licenses
+# GUI third-party licenses
 
 The Khiops graphical user interface (Java Swing, `NormGUI`) uses the third-party
 components listed below. Each component remains under its own license. The full
