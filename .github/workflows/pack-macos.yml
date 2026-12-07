@@ -4,6 +4,14 @@ on:
   workflow_dispatch:
   push:
     tags: ['*']
+  pull_request:
+    paths:
+      - '**CMakeLists.txt'
+      - '!test/**CMakeLists.txt'
+      - '**.cmake'
+      - packaging/unix/common/**
+      - packaging/unix/macos/**
+      - .github/workflows/pack-macos.yml
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -92,7 +100,7 @@ jobs:
           # Verify the original bundle signature and its nested code.
           codesign --verify --deep --strict "$APP"
           # Ensure the executable matches the architecture of the Khiops DMG.
-          lipo -verify_arch "$VIZ_ARCH" "$APP/Contents/MacOS/Khiops Visualization Desktop"
+          lipo "$APP/Contents/MacOS/Khiops Visualization Desktop" -verify_arch "$VIZ_ARCH"
       - name: Create temporary signing keychain
         env:
           MAC_CERTS: ${{ secrets.MAC_CERTS }}
@@ -175,8 +183,8 @@ jobs:
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Coclustering.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Visualization Desktop.app"
-          lipo -verify_arch "${{ matrix.arch }}" \
-            "$MOUNT_POINT/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop"
+          lipo "$MOUNT_POINT/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop" \
+            -verify_arch "${{ matrix.arch }}"
       - name: Upload notarized DMG
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -228,8 +236,8 @@ jobs:
           ditto "$MOUNT_POINT/Khiops Coclustering.app" "$INSTALL_DIR/Khiops Coclustering.app"
           ditto "$MOUNT_POINT/Khiops Visualization Desktop.app" "$INSTALL_DIR/Khiops Visualization Desktop.app"
           codesign --verify --deep --strict "$INSTALL_DIR/Khiops Visualization Desktop.app"
-          lipo -verify_arch "${{ matrix.arch }}" \
-            "$INSTALL_DIR/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop"
+          lipo "$INSTALL_DIR/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop" \
+            -verify_arch "${{ matrix.arch }}"
           BIN_DIR="$INSTALL_DIR/Khiops.app/Contents/Resources/bin"
           test -x "$BIN_DIR/khiops_env"
           echo "BIN_DIR=$BIN_DIR" >> "$GITHUB_ENV"
