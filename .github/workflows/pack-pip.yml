@@ -20,6 +20,7 @@ on:
       - '**CMakeLists.txt'
       - '!test/**CMakeLists.txt'
       - '**.cmake'
+      - packaging/unix/common/**
       - .github/workflows/pack-pip.yml
       - packaging/pip/pyproject-khiops.toml
       - packaging/pip/pyproject-kni.toml

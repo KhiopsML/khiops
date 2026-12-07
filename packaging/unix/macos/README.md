@@ -181,7 +181,7 @@ The generated environment can be inspected with:
 `packaging/install.cmake` is the single source for substitutions, generation, and
 installation of the app files.
 
-- `packaging/linux/common/khiops.in` and `khiops_env/khiops_env.in` are shared by
+- `packaging/unix/common/khiops.in` and `khiops_env/khiops_env.in` are shared by
   Linux and macOS.
 - Files containing `@TOKEN@` placeholders keep the `.in` suffix and are generated
   with `configure_file`.

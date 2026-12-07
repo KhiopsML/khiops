@@ -17,7 +17,8 @@ set(MACOS_APP_LICENSES_DIR "${MACOS_APP_TMP_DIR}/LICENSES")
 file(MAKE_DIRECTORY "${MACOS_APP_BIN_DIR}" "${MACOS_APP_KHIOPS_DIR}/Contents/MacOS"
      "${MACOS_APP_COCLUSTERING_DIR}/Contents/MacOS" "${MACOS_APP_LICENSES_DIR}")
 
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/java_settings.sh ${MACOS_APP_TMP_DIR}/java_settings.sh COPYONLY)
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/java_settings.sh ${MACOS_APP_TMP_DIR}/java_settings.sh
+               COPYONLY)
 file(READ ${MACOS_APP_TMP_DIR}/java_settings.sh KHIOPS_JAVA_SETTINGS)
 
 # Values consumed by the shared khiops_env.in and khiops.in templates. The app uses bundle-relative paths, enables
@@ -39,15 +40,15 @@ set(LD_LIBRARY_PATH "DYLD_LIBRARY_PATH")
 
 # KHIOPS_BINARY_PATH and TOOL_EXT select the executable and suffix for each generated launcher: _kh for Khiops and _khc
 # for Khiops Coclustering.
-configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops_env/khiops_env.in ${MACOS_APP_BIN_DIR}/khiops_env
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops_env/khiops_env.in ${MACOS_APP_BIN_DIR}/khiops_env
                @ONLY NEWLINE_STYLE UNIX)
 set(KHIOPS_BINARY_PATH "$KHIOPS_PATH")
 set(TOOL_EXT "_kh")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops.in ${MACOS_APP_BIN_DIR}/khiops @ONLY
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops.in ${MACOS_APP_BIN_DIR}/khiops @ONLY
                NEWLINE_STYLE UNIX)
 set(KHIOPS_BINARY_PATH "$KHIOPS_COCLUSTERING_PATH")
 set(TOOL_EXT "_khc")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops.in ${MACOS_APP_BIN_DIR}/khiops_coclustering @ONLY
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops.in ${MACOS_APP_BIN_DIR}/khiops_coclustering @ONLY
                NEWLINE_STYLE UNIX)
 
 # These variables provide the bundle metadata used by Info.plist.in and the Finder launcher template for each
@@ -56,23 +57,24 @@ set(MACOS_APP_BUNDLE_NAME "Khiops")
 set(MACOS_APP_BUNDLE_IDENTIFIER "org.khiops.Khiops")
 set(MACOS_APP_BUNDLE_EXECUTABLE "khiops")
 set(MACOS_APP_BUNDLE_ICON_FILE "khiops.icns")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in ${MACOS_APP_KHIOPS_DIR}/Contents/Info.plist @ONLY
-               NEWLINE_STYLE UNIX)
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/Info.plist.in ${MACOS_APP_KHIOPS_DIR}/Contents/Info.plist
+               @ONLY NEWLINE_STYLE UNIX)
 set(MACOS_APP_LAUNCHER_NAME "khiops")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/app-launcher.in ${MACOS_APP_KHIOPS_DIR}/Contents/MacOS/khiops @ONLY
-               NEWLINE_STYLE UNIX)
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/app-launcher.in ${MACOS_APP_KHIOPS_DIR}/Contents/MacOS/khiops
+               @ONLY NEWLINE_STYLE UNIX)
 
 set(MACOS_APP_BUNDLE_NAME "Khiops Coclustering")
 set(MACOS_APP_BUNDLE_IDENTIFIER "org.khiops.KhiopsCoclustering")
 set(MACOS_APP_BUNDLE_EXECUTABLE "khiops_coclustering")
 set(MACOS_APP_BUNDLE_ICON_FILE "khiops_coclustering.icns")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in ${MACOS_APP_COCLUSTERING_DIR}/Contents/Info.plist
-               @ONLY NEWLINE_STYLE UNIX)
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/Info.plist.in
+               ${MACOS_APP_COCLUSTERING_DIR}/Contents/Info.plist @ONLY NEWLINE_STYLE UNIX)
 set(MACOS_APP_LAUNCHER_NAME "khiops_coclustering")
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/app-launcher.in
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/app-launcher.in
                ${MACOS_APP_COCLUSTERING_DIR}/Contents/MacOS/khiops_coclustering @ONLY NEWLINE_STYLE UNIX)
 
-configure_file(${PROJECT_SOURCE_DIR}/packaging/macos/LICENSES-README.txt ${MACOS_APP_LICENSES_DIR}/README.txt COPYONLY)
+configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/macos/LICENSES-README.txt ${MACOS_APP_LICENSES_DIR}/README.txt
+               COPYONLY)
 
 # The supplied JRE must contain both its legal notices and the JVM library loaded by the generated Java settings
 # fragment.

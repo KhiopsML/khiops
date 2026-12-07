@@ -144,7 +144,7 @@ set(CPACK_DEBIAN_KHIOPS_CORE_PACKAGE_PROVIDES "khiops-core (= ${KHIOPS_VERSION}-
 
 # packages posinst and triggers
 set(CPACK_DEBIAN_KHIOPS_CORE_PACKAGE_CONTROL_EXTRA "${TMP_DIR}/postinst")
-set(CPACK_DEBIAN_KNI_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/packaging/linux/debian/kni/triggers")
+set(CPACK_DEBIAN_KNI_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/packaging/unix/linux/debian/kni/triggers")
 
 # set(CPACK_DEBIAN_PACKAGE_DEBUG ON)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
@@ -193,8 +193,8 @@ set(CPACK_RPM_KNI_TRANSFER_PACKAGE_REQUIRES "kni")
 set(CPACK_RPM_KHIOPS_CORE_PACKAGE_PROVIDES "khiops-core = ${KHIOPS_VERSION}")
 
 # packages post/postun install scripts
-set(CPACK_RPM_KNI_POST_INSTALL_SCRIPT_FILE "${PROJECT_SOURCE_DIR}/packaging/linux/redhat/kni.post")
-set(CPACK_RPM_KNI_POSTUN_INSTALL_SCRIPT_FILE "${PROJECT_SOURCE_DIR}/packaging/linux/redhat/kni.postun")
+set(CPACK_RPM_KNI_POST_INSTALL_SCRIPT_FILE "${PROJECT_SOURCE_DIR}/packaging/unix/linux/redhat/kni.post")
+set(CPACK_RPM_KNI_POSTUN_INSTALL_SCRIPT_FILE "${PROJECT_SOURCE_DIR}/packaging/unix/linux/redhat/kni.postun")
 
 get_cmake_property(CPACK_COMPONENTS_ALL COMPONENTS)
 list(REMOVE_ITEM CPACK_COMPONENTS_ALL "Unspecified")
@@ -216,7 +216,7 @@ if(KHIOPS_MACOS_APP)
   set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_ROOT}/Templates/CPack.GenericLicense.txt")
 
   # Sign the staged binaries and app bundles after installation and before CPack creates the DMG
-  set(CPACK_PRE_BUILD_SCRIPTS "${PROJECT_SOURCE_DIR}/packaging/macos/sign-apps.cmake")
+  set(CPACK_PRE_BUILD_SCRIPTS "${PROJECT_SOURCE_DIR}/packaging/unix/macos/sign-apps.cmake")
   get_target_property(CPACK_KHIOPS_MODL_NAME MODL OUTPUT_NAME)
   get_target_property(CPACK_KHIOPS_COCLUSTERING_NAME MODL_Coclustering OUTPUT_NAME)
 endif()

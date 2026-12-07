@@ -17,6 +17,9 @@ on:
       - '**CMakeLists.txt'
       - '!test/**CMakeLists.txt'
       - '**.cmake'
+      - packaging/unix/common/**
+      - packaging/unix/linux/common/**
+      - packaging/unix/linux/redhat/**
       - .github/workflows/pack-rpm.yml
   push:
     tags: ['*']
