@@ -158,11 +158,30 @@ jobs:
           MAC_API_KEY_ISSUER_ID: ${{ secrets.MAC_API_KEY_ISSUER_ID }}
         run: |
           DMG_PATH="build/Khiops-$(./scripts/khiops-version).dmg"
-          xcrun notarytool submit "$DMG_PATH" \
+          if SUBMISSION="$(xcrun notarytool submit "$DMG_PATH" \
             --key "$KHIOPS_API_KEY_PATH" \
             --key-id "$MAC_API_KEY_ID" \
             --issuer "$MAC_API_KEY_ISSUER_ID" \
-            --wait
+            --wait --output-format json)"; then
+            SUBMIT_SUCCEEDED=true
+          else
+            SUBMIT_SUCCEEDED=false
+          fi
+          printf '%s\n' "$SUBMISSION"
+          if ! SUBMISSION_ID="$(jq -er '.id | select(type == "string" and length > 0)' <<< "$SUBMISSION")"; then
+            echo "::error::Notarization submission did not return an ID; Apple log is unavailable"
+            exit 1
+          fi
+          if [[ "$SUBMIT_SUCCEEDED" != true ]] || ! jq -e '.status == "Accepted"' <<< "$SUBMISSION" > /dev/null; then
+            echo "::error::Notarization was not accepted; retrieving Apple log for $SUBMISSION_ID"
+            if ! xcrun notarytool log "$SUBMISSION_ID" \
+              --key "$KHIOPS_API_KEY_PATH" \
+              --key-id "$MAC_API_KEY_ID" \
+              --issuer "$MAC_API_KEY_ISSUER_ID"; then
+              echo "::error::Failed to retrieve the Apple notarization log for $SUBMISSION_ID"
+            fi
+            exit 1
+          fi
           xcrun stapler staple "$DMG_PATH"
       - name: Verify signed and notarized DMG
         run: |
