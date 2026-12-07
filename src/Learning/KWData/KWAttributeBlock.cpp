@@ -803,7 +803,10 @@ void KWAttributeBlock::Write(ostream& ost) const
 	int i;
 
 	// Commentaires precedant le debut du bloc
-	if (GetComments()->GetSize() > 0)
+	// Ajout d'une ligne vide
+	// si commentaire non vide
+	// si le bloc n'est pas en tete de classe, c'est a dire s'il contient le premier attribut de la classe
+	if (GetComments()->GetSize() > 0 and firstAttribute != GetParentClass()->GetHeadAttribute())
 		ost << "\n";
 	for (i = 0; i < GetComments()->GetSize(); i++)
 		ost << "\t// " << GetComments()->GetAt(i) << "\n";
@@ -826,7 +829,8 @@ void KWAttributeBlock::Write(ostream& ost) const
 	}
 
 	// Commentaires internes precedents la fin du bloc
-	if (GetInternalComments()->GetSize() > 0)
+	// Ajout d'une ligne vide si commentaire non vide et si le nombre d'attributs du bloc est non nul
+	if (GetInternalComments()->GetSize() > 0 and GetAttributeNumber() > 0)
 		ost << "\n";
 	for (i = 0; i < GetInternalComments()->GetSize(); i++)
 		ost << "\t// " << GetInternalComments()->GetAt(i) << "\n";

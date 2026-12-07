@@ -519,7 +519,12 @@ void KWAttribute::Write(ostream& ost) const
 	int i;
 
 	// Commentaires
-	if (GetComments()->GetSize() > 0)
+	// Ajout d'une ligne precedant les commentaires :
+	// si commentaire non vide
+	// si l'attribut n'est le 1er de sa classe
+	// si l'attribut n'est pas le 1er attribut d'un bloc
+	if (GetComments()->GetSize() > 0 and this != GetParentClass()->GetHeadAttribute() and
+	    (GetAttributeBlock() == NULL or this != GetAttributeBlock()->GetFirstAttribute()))
 		ost << "\n";
 	for (i = 0; i < GetComments()->GetSize(); i++)
 		ost << "\t// " << GetComments()->GetAt(i) << "\n";
