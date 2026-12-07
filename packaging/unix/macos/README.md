@@ -154,6 +154,8 @@ export KHIOPS_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)"
 CPack does not notarize or staple the DMG. The CI workflow performs these steps with
 `xcrun notarytool` and `xcrun stapler`. If notarization is rejected, the workflow
 prints Apple's notarization log when it is available and does not attempt stapling.
+Before signing each app, CPack also signs the macOS native libraries embedded in
+FlatLaf's JAR using the same identity.
 
 ## Validation
 

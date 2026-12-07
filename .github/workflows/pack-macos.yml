@@ -202,6 +202,14 @@ jobs:
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Coclustering.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Visualization Desktop.app"
+          for APP in "Khiops.app" "Khiops Coclustering.app"; do
+            JAR="$MOUNT_POINT/$APP/Contents/Resources/jars/flatlaf.jar"
+            for ARCH in arm64 x86_64; do
+              LIB="com/formdev/flatlaf/natives/libflatlaf-macos-$ARCH.dylib"
+              unzip -p "$JAR" "$LIB" > "$RUNNER_TEMP/flatlaf-$ARCH.dylib"
+              codesign --verify --strict "$RUNNER_TEMP/flatlaf-$ARCH.dylib"
+            done
+          done
           lipo "$MOUNT_POINT/Khiops Visualization Desktop.app/Contents/MacOS/Khiops Visualization Desktop" \
             -verify_arch "${{ matrix.arch }}"
       - name: Upload notarized DMG
