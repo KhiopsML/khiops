@@ -16,6 +16,8 @@ Prefer simple, readable designs over local patches: consider the surrounding con
 use familiar and meaningful names, and avoid unnecessary conversions. Prefer a single exit when it improves clarity,
 but do not force it when it would make the code harder to read.
 
+- Do not use the conditional (ternary) operator (`?:`); express conditional logic with explicit `if`/`else` statements.
+
 ## Khiops-Specific Practices
 
 - Use the `Norm` contract macros (`require`, `ensure`, `assert`, `check`, and `cast`) for preconditions, postconditions, and runtime checks. Assertions are active in debug builds only.

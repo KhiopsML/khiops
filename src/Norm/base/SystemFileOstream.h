@@ -9,6 +9,7 @@
 //////////////////////////////////////////////////////////////////////////////
 // Classe SystemFileOstreamBuffer
 // Classe technique d'adaptation entre ostream et OutputBufferedFile
+// Elle ecrit vers la destination choisie par SystemFileOstream.
 class SystemFileOstreamBuffer : public streambuf
 {
 protected:
@@ -18,6 +19,8 @@ protected:
 
 	// Fichier bufferise de sortie
 	void SetOutputBufferedFile(OutputBufferedFile* bufferedFile);
+
+	// Acces au fichier bufferise de sortie
 	const OutputBufferedFile* GetOutputBufferedFile() const;
 
 	// Gestion de la synchronisation du buffer lors des flush explicites
@@ -25,6 +28,19 @@ protected:
 	// Dans ce cas, le buffer est force a se vider lors des flush explicites (stream << flush ou stream << endl)
 	void SetFlushOnSync(boolean bFlushOnSync);
 	boolean GetFlushOnSync() const;
+
+	/////////////////////////////////////////////////////////////////
+	// Redirection vers les flux standard
+	// sous UNIX, la redirection vers les flux standard est geree par l'OS : les chemins /dev/stdout et /dev/stderr sont rediriges
+	// vers les flux standard par le systeme d'exploitation. Sous Windows, cette classe redirige ces chemins vers cout ou cerr.
+	// Sous windows, si on passe cerr ou cout en argument de la methode SetStandardWindowsStream, le flux standard correspondant
+	// sera utilise pour l'ecriture.
+	// Par defaut, la redirection est desactivee et la sortie se fait vers le fichier (c'est le comportement unique sur Linux et macOS).
+
+	// Flux standard cible (cout ou cerr sous Windows), ou NULL si la destination est un fichier.
+	// En redirection, le flux est emprunte : le buffer l'ecrit et le synchronise, sans le fermer.
+	void SetStandardWindowsStream(ostream* standardStream);
+	ostream* GetStandardWindowsStream() const;
 
 	///////////////////////////////////////////////////////////////////
 	//// Implementation
@@ -40,8 +56,14 @@ protected:
 	// Appelee lors de stream << flush ou stream << endl pour forcer la vidage du buffer
 	int sync() override;
 
+	// Indique si le systeme d'exploitation est Windows
+	boolean IsOsWindows() const;
+
 	OutputBufferedFile* outputBufferedFile;
 	boolean bFlushOnSync;
+
+	// Flux standard cible emprunte (cout ou cerr sous Windows), ou NULL si la sortie va vers le fichier.
+	ostream* outputStandardWindowsStream;
 
 	// Utilisee uniquement par la classe SystemFileOstream
 	friend class SystemFileOstream;
@@ -49,7 +71,8 @@ protected:
 
 //////////////////////////////////////////////////////////////////////////////
 // Classe SystemFileOstream
-// Flux de sortie vers un fichier local ou distant gere par les drivers de SystemFile
+// Flux de sortie vers un fichier local ou distant gere par les drivers de SystemFile,
+// avec /dev/stdout et /dev/stderr reconnus comme alias vers cout et cerr sous Windows
 //
 // Note: contrairement a ostream, SystemFileOstream n'ecrit pas automatiquement dans le
 // fichier lors de chaque flush explicite (stream << flush ou stream << endl).
@@ -91,6 +114,9 @@ public:
 	//// Implementation
 
 protected:
+	// Ouverture du fichier ou redirection vers un flux standard sous Windows
+	boolean OpenOutput(boolean bAppend);
+
 	OutputBufferedFile outputBufferedFile;
 	SystemFileOstreamBuffer streamBuffer;
 };
@@ -100,11 +126,35 @@ protected:
 
 inline int SystemFileOstreamBuffer::sync()
 {
-	// Securite : si le fichier n'existe pas ou n'est pas ouvert, aucune ecriture
-	require(outputBufferedFile != NULL and outputBufferedFile->IsOpened());
+	// Si le fichier n'existe pas ou n'est pas ouvert, aucune ecriture
+	// sauf sur windows ou l'on peut ecrire dans les flux standards cout/cerr
+	require(GetStandardWindowsStream() != NULL or (outputBufferedFile != NULL and outputBufferedFile->IsOpened()));
 
-	if (bFlushOnSync)
-		return outputBufferedFile->Flush() ? 0 : -1;
+	// Cas special d'un fichier de sortie standard sous Windows
+	if (GetStandardWindowsStream() != NULL)
+	{
+		assert(IsOsWindows());
+		if (bFlushOnSync)
+		{
+			if (GetStandardWindowsStream()->flush().good())
+				return 0;
+			else
+				return -1;
+		}
+		else
+			return 0;
+	}
 	else
-		return 0;
+	// Cas general d'un fichier en sortie
+	{
+		if (bFlushOnSync)
+		{
+			if (outputBufferedFile->Flush())
+				return 0;
+			else
+				return -1;
+		}
+		else
+			return 0;
+	}
 }

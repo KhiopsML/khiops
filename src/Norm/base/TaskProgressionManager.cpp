@@ -34,10 +34,18 @@ void FileTaskProgressionManager::SetTaskProgressionFileName(const ALString& sFil
 
 	// Ouverture du fichier si necessaire pour reinitialiser le contenu du fichier
 	sTaskProgressionFileName = sFileName;
+	bPrintProgressionInConsole = false;
 	if (sTaskProgressionFileName != "")
 	{
+		// Si le fichier de sortie est un flux standard, les lignes sont prefixees dans la console
+		// Sous Linux et macOS, /dev/stdout et /dev/stderr designent ces flux.
+		// Sous Windows, Khiops reconnait ces chemins comme des alias vers stdout et stderr.
+		if (sTaskProgressionFileName == "/dev/stdout" or sTaskProgressionFileName == "/dev/stderr")
+			bPrintProgressionInConsole = true;
+
 		// Creation si necessaire des repertoires intermediaires
-		FileService::MakeDirectories(FileService::GetPathName(sTaskProgressionFileName));
+		if (not bPrintProgressionInConsole)
+			FileService::MakeDirectories(FileService::GetPathName(sTaskProgressionFileName));
 
 		// Fermeture du fichier si celui-ci est deja ouvert
 		// Ce cas peut arriver si on appelle plusieurs fois ParseParameters (notamment via MODL_dll)
@@ -60,16 +68,6 @@ void FileTaskProgressionManager::SetTaskProgressionFileName(const ALString& sFil
 
 		// Fermeture
 		sfoTaskProgression.Close();
-
-		// Sur Linux, si le fichier de progression est stdout ou stderr, l'affichage est dans la console
-		// On ajoutera un prefixe a chaque ligne
-#ifdef __linux_or_apple__
-		if (sFileName == "/dev/stdout" or sFileName == "/dev/stderr")
-			bPrintProgressionInConsole = true;
-#elif defined(_WIN32)
-		if (sFileName == "CON")
-			bPrintProgressionInConsole = true;
-#endif
 	}
 }
 

@@ -315,10 +315,18 @@ boolean Global::SetErrorLogFileName(const ALString& sValue)
 
 	// Ouverture du fichier si necessaire
 	sErrorLogFileName = sValue;
+	bPrintMessagesInConsole = false;
 	if (sErrorLogFileName != "")
 	{
+		// Si le fichier de sortie est un flux standard, les lignes sont prefixees dans la console
+		// Sous Linux et macOS, /dev/stdout et /dev/stderr designent ces flux.
+		// Sous Windows, Khiops reconnait ces chemins comme des alias vers stdout et stderr.
+		if (sErrorLogFileName == "/dev/stdout" or sErrorLogFileName == "/dev/stderr")
+			bPrintMessagesInConsole = true;
+
 		// Creation si necessaire des repertoires intermediaires
-		PLRemoteFileService::MakeDirectories(FileService::GetPathName(sErrorLogFileName));
+		if (not bPrintMessagesInConsole)
+			PLRemoteFileService::MakeDirectories(FileService::GetPathName(sErrorLogFileName));
 
 		// Fermeture du fichier si celui-ci est deja ouvert
 		// Ce cas peut arriver si on appelle plusieurs fois ParseParameters (notamment via MODL_dll)
@@ -347,17 +355,6 @@ boolean Global::SetErrorLogFileName(const ALString& sValue)
 			AddError("File", sErrorLogFileName, "Unable to open log file");
 			bOk = false;
 		}
-
-		// Si le fichier de log est /dev/stdout ou /dev/stderr
-		// C'est une redirection des messages vers la console
-		// (on ajoutera un prefix a chaque ligne)
-#ifdef __linux_or_apple__
-		if (sValue == "/dev/stdout" or sValue == "/dev/stderr")
-			bPrintMessagesInConsole = true;
-#elif defined(_WIN32)
-		if (sValue == "CON")
-			bPrintMessagesInConsole = true;
-#endif
 	}
 	return bOk;
 }

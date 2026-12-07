@@ -1838,8 +1838,8 @@ boolean UIObject::CheckCommandLineOptions(const ObjectArray& oaOptions)
 		}
 	}
 
-	// Test que le fichier d'entree n'est pas une sortie
-#ifdef __linux_or_apple__
+	// Test que le fichier d'entree n'est pas une sortie, y compris sous Windows
+
 	if (fsInputFile != NULL and
 	    (fsInputFile->GetFilePathName() == "/dev/stdout" or fsInputFile->GetFilePathName() == "/dev/stderr"))
 	{
@@ -1847,32 +1847,16 @@ boolean UIObject::CheckCommandLineOptions(const ObjectArray& oaOptions)
 		Global::AddError("Command line parameters", "",
 				 "wrong input command file " + fsInputFile->GetFilePathName());
 	}
-#elif defined(_WIN32)
-	if (fsInputFile != NULL and fsInputFile->GetFilePathName() == "CON")
-	{
-		bOk = false;
-		Global::AddError("Command line parameters", "",
-				 "wrong input command file " + fsInputFile->GetFilePathName());
-	}
-#endif
 
-	// Test que le fichier d'entree json n'est pas une sortie
-#ifdef __linux_or_apple__
+	// Test que le fichier d'entree json n'est pas une sortie, y compris sous Windows
+
 	if (fsInputJsonFile != NULL and (fsInputJsonFile->GetFilePathName() == "/dev/stdout" or
 					 fsInputJsonFile->GetFilePathName() == "/dev/stderr"))
 	{
 		bOk = false;
 		Global::AddError("Command line parameters", "",
-				 "wrong input command file " + fsInputFile->GetFilePathName());
-	}
-#elif defined(_WIN32)
-	if (fsInputJsonFile != NULL and fsInputJsonFile->GetFilePathName() == "CON")
-	{
-		bOk = false;
-		Global::AddError("Command line parameters", "",
 				 "wrong input command file " + fsInputJsonFile->GetFilePathName());
 	}
-#endif
 
 	// Test de conflit entre les noms de fichiers : les fichiers doivent tous etre differents
 	for (i = 0; i < oaSpecFiles.GetSize(); i++)
@@ -1884,18 +1868,12 @@ boolean UIObject::CheckCommandLineOptions(const ObjectArray& oaOptions)
 		{
 			fsFileToCompare = cast(FileSpec*, oaSpecFiles.GetAt(nRef));
 
-// Test de difference
-#ifdef _WIN32
-			bOk = bOk and (fsFileToCompare->GetFilePathName() == "CON" and
-				       fsFile->GetFilePathName() == "CON") or
-			      (fsFileToCompare->CheckReferenceFileSpec(fsFile));
-#else
+			// Test de difference
 			bOk = bOk and ((fsFileToCompare->GetFilePathName() == "/dev/stdout" and
 					fsFile->GetFilePathName() == "/dev/stdout") or
 				       (fsFileToCompare->GetFilePathName() == "/dev/stderr" and
 					fsFile->GetFilePathName() == "/dev/stderr") or
 				       fsFileToCompare->CheckReferenceFileSpec(fsFile));
-#endif // _WIN32
 			if (not bOk)
 				break;
 		}
@@ -1998,6 +1976,9 @@ void UIObject::ParseMainParameters(int argc, char** argv)
 	    "In the second example, " + sToolName + " records all user interactions in the file scenario.txt\n";
 	sGlobalHelp += "In the last example, " + sToolName + " replays all user interactions stored in the\n";
 	sGlobalHelp += "file scenario.txt after having replaced 'less' by 'more' and '70' by '90'\n";
+	sGlobalHelp += "\n";
+	sGlobalHelp +=
+	    "Use /dev/stdout or /dev/stderr as the output file for -e, -o, -O and -p to write to standard streams.\n";
 
 	// Option sur le fichier d'erreur
 	oError = new CommandLineOption;
