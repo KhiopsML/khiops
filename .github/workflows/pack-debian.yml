@@ -20,6 +20,9 @@ on:
       - '!test/LearningTestTool/**'
       - '!test/MemoryStatsVisualizer/**'
       - '**.cmake'
+      - packaging/unix/common/**
+      - packaging/unix/linux/common/**
+      - packaging/unix/linux/debian/**
       - .github/workflows/pack-debian.yml
   push:
     tags: ['*']

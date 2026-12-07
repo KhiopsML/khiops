@@ -129,7 +129,7 @@ if(IS_LINUX OR IS_MACOS)
       if(IS_FEDORA_LIKE)
         set(MODL_PATH "${MPI_BIN}/khiops/")
         set(MODL_INSTALL_DIR "${MPI_BIN}/khiops/")
-        configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/redhat/khiops_env/use_environment_module.sh.in
+        configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/linux/redhat/khiops_env/use_environment_module.sh.in
                        ${TMP_DIR}/use_environment_module.sh @ONLY NEWLINE_STYLE UNIX)
         file(READ ${TMP_DIR}/use_environment_module.sh USE_ENVIRONMENT_MODULE)
       else()
@@ -141,7 +141,7 @@ if(IS_LINUX OR IS_MACOS)
       set(GET_PROC_NUMBER_DIR "usr/bin/")
       set(KHIOPS_SCRIPTS_DIR "usr/bin")
 
-      file(READ ${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops_env/java_settings.sh KHIOPS_JAVA_SETTINGS)
+      file(READ ${PROJECT_SOURCE_DIR}/packaging/unix/linux/common/java_settings.sh KHIOPS_JAVA_SETTINGS)
     endif(IS_PIP)
   endif(IS_CONDA)
 
@@ -191,7 +191,7 @@ if(IS_LINUX OR IS_MACOS)
   # For all mpi implementation except openmpi, we compute the proc number (with openmpi, the -n flag is not mandatory)
   if(NOT IS_OPEN_MPI)
     # Replace the path of _khiopsgetprocnumber in set_proc_number.in (with the variable GET_PROC_NUMBER_PATH)
-    configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops_env/set_proc_number.in
+    configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops_env/set_proc_number.in
                    ${TMP_DIR}/set_proc_number.sh @ONLY NEWLINE_STYLE UNIX)
     # The variable SET_PROC_NUMBER is filled with the content of set_proc_number.sh This variable will be replaced in
     # khiops_env.in with configure_file
@@ -207,21 +207,19 @@ if(IS_LINUX OR IS_MACOS)
     set(LD_LIBRARY_PATH "LD_LIBRARY_PATH")
   endif()
 
-  # Only the macOS app bundle (packaging/macos/build-app.sh) ships more than one MODL variant and enables the runtime
-  # MPI detection in khiops_env.in; everywhere else exactly one variant is installed, so the static substitution in
-  # khiops_env.in is used as-is.
-  set(IS_MACOS_APP "false") # Set to true by build-app.sh for the macOS app bundle
+  # The macOS app bundle uses runtime MPI detection to choose between MPI and serial launch modes for the same binary.
+  set(IS_MACOS_APP "false") # Set to true for the macOS app bundle in install-macos-app.cmake
 
-  configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops_env/khiops_env.in ${TMP_DIR}/khiops_env @ONLY
+  configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops_env/khiops_env.in ${TMP_DIR}/khiops_env @ONLY
                  NEWLINE_STYLE UNIX)
-  configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/debian/khiops-core/postinst.in ${TMP_DIR}/postinst @ONLY
+  configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/linux/debian/khiops-core/postinst.in ${TMP_DIR}/postinst @ONLY
                  NEWLINE_STYLE UNIX)
   set(KHIOPS_BINARY_PATH "$KHIOPS_PATH")
   set(TOOL_EXT "_kh")
-  configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops.in ${TMP_DIR}/khiops @ONLY NEWLINE_STYLE UNIX)
+  configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops.in ${TMP_DIR}/khiops @ONLY NEWLINE_STYLE UNIX)
   set(KHIOPS_BINARY_PATH "$KHIOPS_COCLUSTERING_PATH")
   set(TOOL_EXT "_khc")
-  configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops.in ${TMP_DIR}/khiops_coclustering @ONLY
+  configure_file(${PROJECT_SOURCE_DIR}/packaging/unix/common/khiops.in ${TMP_DIR}/khiops_coclustering @ONLY
                  NEWLINE_STYLE UNIX)
 
   install(TARGETS MODL MODL_Coclustering RUNTIME DESTINATION ${MODL_INSTALL_DIR} COMPONENT KHIOPS_CORE)
@@ -249,12 +247,16 @@ if(IS_LINUX OR IS_MACOS)
     COMPONENT KHIOPS)
 
   install(
-    FILES ${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops.desktop
-          ${PROJECT_SOURCE_DIR}/packaging/linux/common/khiops-coclustering.desktop
+    FILES ${PROJECT_SOURCE_DIR}/packaging/unix/linux/common/khiops.desktop
+          ${PROJECT_SOURCE_DIR}/packaging/unix/linux/common/khiops-coclustering.desktop
     DESTINATION usr/share/applications
     COMPONENT KHIOPS)
 
   if(BUILD_JARS)
+    install(
+      FILES ${PROJECT_SOURCE_DIR}/GUI_THIRD_PARTY_LICENSES.md
+      DESTINATION usr/share/doc/khiops
+      COMPONENT KHIOPS)
     if(USE_FLATLAF)
       install(
         FILES ${KHIOPS_FLATLAF_JAR} ${KHIOPS_JSVG_JAR} ${KHIOPS_FLATLAF_EXTRAS_JAR}
@@ -273,7 +275,9 @@ if(IS_LINUX OR IS_MACOS)
       COMPONENT KHIOPS)
   endif()
 
-  include("${PROJECT_SOURCE_DIR}/packaging/install-macos-app.cmake")
+  if(KHIOPS_MACOS_APP)
+    include("${PROJECT_SOURCE_DIR}/packaging/install-macos-app.cmake")
+  endif()
 
 else(IS_LINUX OR IS_MACOS)
   # Windows packaging for Khiops
@@ -297,8 +301,7 @@ else(IS_LINUX OR IS_MACOS)
     file(READ ${PROJECT_SOURCE_DIR}/packaging/windows/set_proc_number.cmd SET_PROC_NUMBER)
   endif()
 
-  # For Intel MPI, we need to copy the redistributable files to a staging directory and install them from there. We
-  # cannot directly
+  # For Intel MPI, we need to copy the redistributable files to a staging directory and install them from there.
   if(IS_INTEL_MPI
      AND NOT IS_PIP
      AND NOT IS_CONDA)
@@ -337,13 +340,12 @@ else(IS_LINUX OR IS_MACOS)
             ${INTEL_MPI_STAGING_BIN_DIR}/impi.dll ${INTEL_MPI_STAGING_BIN_DIR}/mpiexec.exe
       DESTINATION ${INTEL_MPI_INSTALL_DIR}
       COMPONENT KHIOPS_CORE)
-    # Install Intel MPI license files
+    # Install the common Intel MPI license and Windows package notices.
     install(
-      DIRECTORY ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/
+      FILES ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/Intel-MPI-LICENSE.txt
+            ${PROJECT_SOURCE_DIR}/packaging/windows/THIRD-PARTY-LICENSES/README.txt
       DESTINATION licenses
-      COMPONENT KHIOPS_CORE
-      FILES_MATCHING
-      PATTERN "*.txt")
+      COMPONENT KHIOPS_CORE)
   endif()
   install(
     PROGRAMS ${TMP_DIR}/khiops.cmd ${TMP_DIR}/khiops_coclustering.cmd ${TMP_DIR}/khiops_env.cmd
@@ -351,6 +353,10 @@ else(IS_LINUX OR IS_MACOS)
     COMPONENT KHIOPS_CORE)
 
   if(BUILD_JARS AND GUI_SUPPORTED)
+    install(
+      FILES ${PROJECT_SOURCE_DIR}/GUI_THIRD_PARTY_LICENSES.md
+      DESTINATION licenses
+      COMPONENT KHIOPS)
     if(USE_FLATLAF)
       install(
         FILES ${KHIOPS_FLATLAF_JAR} ${KHIOPS_JSVG_JAR} ${KHIOPS_FLATLAF_EXTRAS_JAR}
