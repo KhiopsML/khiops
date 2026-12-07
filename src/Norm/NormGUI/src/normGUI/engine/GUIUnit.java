@@ -691,6 +691,7 @@ import javax.swing.UIManager;
                 if (borderColor == null)
                         borderColor = background.darker();
                 actionPanel.setBackground(background);
+                actionPanel.putClientProperty("Norm.actionPanel", Boolean.TRUE);
 
                 // Bordure Top du panneau d'action
                 actionPanel.setBorder(
@@ -1327,6 +1328,7 @@ import javax.swing.UIManager;
 
                 // On cree le panel central dans un scrollpane qu'on ajoute a la fanetre
                 centerPanel = new JPanel(gridbag);
+                centerPanel.putClientProperty("Norm.unit.center", Boolean.TRUE);
                 JScrollPane scrollPane = new JScrollPane(centerPanel);
                 frame.getContentPane().setLayout(new BorderLayout());
                 frame.getContentPane().add(scrollPane, BorderLayout.CENTER);
@@ -1391,6 +1393,9 @@ import javax.swing.UIManager;
                                 frame.setLocation(lastVisibleLocationX - frame.getWidth() / 2,
                                                   lastVisibleLocationY - frame.getHeight() / 2);
                 }
+
+                // Suivi de la taille de l'ecran et ajustement de la fenetre en consequence
+                GUIScreenSize.track(frame);
 
                 // On active la fenetre, on la centre et on la rend visible
                 frame.setEnabled(true);
