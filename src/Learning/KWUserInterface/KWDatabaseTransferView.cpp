@@ -130,16 +130,17 @@ void KWDatabaseTransferView::InitializeSourceDatabase(KWDatabase* database, cons
 	// Parametrage de la base cible a partir de la base source
 	targetDatabase->CopyFrom(initializationDatabase);
 
-	// Dans le cas multi-tables, les tables externes ne doivent pas etre specifiees
+	// Dans le cas multi-tables, les tables externes et les chemins inutilises ne doivent pas etre specifies
 	if (targetDatabase->IsMultiTableTechnology())
 	{
-		// Nettoyage des mapping des tables externes
+		// Nettoyage des noms de fichiers des tables externes et des chemins secondaires inutilises
 		targetMTDatabase = cast(KWMTDatabase*, targetDatabase);
 		for (nMapping = 0; nMapping < targetMTDatabase->GetMultiTableMappings()->GetSize(); nMapping++)
 		{
 			mapping =
 			    cast(KWMTDatabaseMapping*, targetMTDatabase->GetMultiTableMappings()->GetAt(nMapping));
-			if (targetMTDatabase->IsReferencedClassMapping(mapping))
+			if (targetMTDatabase->IsReferencedClassMapping(mapping) or
+			    not mapping->IsTerminalAttributeUsed())
 				mapping->SetDataTableName("");
 		}
 	}
