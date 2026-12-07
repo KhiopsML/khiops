@@ -7,10 +7,10 @@ Khiops is an AutoML suite for supervised and unsupervised learning
 For the installation instructions [go to Khiops website][khiops-web].
 
 ## Documentation
-See the documentation [at the Khiops website][khiops-web]
+See the documentation [at the Khiops website][khiops-web].
 
 ## Development
-See the [developer's documentation wiki][wiki-dev].
+See the [developer's documentation](./doc/development/README.md).
 
 ## License
 This software is distributed under the BSD 3-Clause-clear License, the text of which is available at
@@ -22,4 +22,4 @@ khiops.team@orange.com
 
 
 [khiops-web]: https://khiops.org
-[wiki-dev]: https://github.com/KhiopsML/khiops/wiki
+
