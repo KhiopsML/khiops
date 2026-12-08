@@ -204,6 +204,17 @@ jobs:
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Coclustering.app"
           codesign --verify --deep --strict "$MOUNT_POINT/Khiops Visualization Desktop.app"
+          # Check that the signed executables can load Open MPI and run the bundled JVM.
+          for APP in "Khiops.app" "Khiops Coclustering.app"; do
+            for BINARY in MODL_openmpi MODL_Coclustering_openmpi; do
+              codesign -d --entitlements :- "$MOUNT_POINT/$APP/Contents/Resources/bin/$BINARY" \
+                > "$RUNNER_TEMP/khiops-entitlements.plist"
+              for ENTITLEMENT in allow-dyld-environment-variables allow-jit disable-library-validation; do
+                [[ "$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.cs.$ENTITLEMENT" \
+                  "$RUNNER_TEMP/khiops-entitlements.plist")" == true ]]
+              done
+            done
+          done
           for APP in "Khiops.app" "Khiops Coclustering.app"; do
             JAR="$MOUNT_POINT/$APP/Contents/Resources/jars/flatlaf.jar"
             for ARCH in arm64 x86_64; do

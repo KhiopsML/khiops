@@ -158,6 +158,11 @@ it with `xcrun notarytool` and `xcrun stapler`. If notarization is rejected, the
 workflow prints Apple's notarization log when it is available and does not attempt
 stapling.
 
+The signed Khiops executables use hardened runtime entitlements to allow JVM
+just-in-time compilation and loading the bundled JVM and Homebrew Open MPI.
+Library validation is disabled for these executables, and they accept dyld
+environment variables; these exceptions permit third-party libraries to load.
+
 ## Validation
 
 Useful checks after mounting the DMG at a chosen mount point are:

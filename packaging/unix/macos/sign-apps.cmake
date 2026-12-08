@@ -48,8 +48,9 @@ foreach(BUNDLE_NAME "Khiops.app" "Khiops Coclustering.app")
     file(REMOVE_RECURSE "${FLATLAF_SIGN_DIR}")
   endif()
   foreach(BINARY_NAME "${CPACK_KHIOPS_MODL_NAME}" "${CPACK_KHIOPS_COCLUSTERING_NAME}")
-    execute_process(COMMAND codesign ${CODESIGN_FLAGS} "${BUNDLE_DIR}/Contents/Resources/bin/${BINARY_NAME}"
-                    RESULT_VARIABLE CODESIGN_RESULT)
+    execute_process(
+      COMMAND codesign ${CODESIGN_FLAGS} --entitlements "${CMAKE_CURRENT_LIST_DIR}/khiops-entitlements.plist"
+              "${BUNDLE_DIR}/Contents/Resources/bin/${BINARY_NAME}" RESULT_VARIABLE CODESIGN_RESULT)
     if(NOT CODESIGN_RESULT STREQUAL "0")
       message(FATAL_ERROR "Failed to sign ${BUNDLE_DIR}/Contents/Resources/bin/${BINARY_NAME}: ${CODESIGN_RESULT}")
     endif()
