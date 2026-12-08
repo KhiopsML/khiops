@@ -1868,7 +1868,7 @@ boolean UIObject::CheckCommandLineOptions(const ObjectArray& oaOptions)
 		{
 			fsFileToCompare = cast(FileSpec*, oaSpecFiles.GetAt(nRef));
 
-			// Test de difference
+			// Test de difference : les fichiers de sortie doivent etre differents sauf pour /dev/stdout et /dev/stderr
 			bOk = bOk and ((fsFileToCompare->GetFilePathName() == "/dev/stdout" and
 					fsFile->GetFilePathName() == "/dev/stdout") or
 				       (fsFileToCompare->GetFilePathName() == "/dev/stderr" and
@@ -1971,14 +1971,14 @@ void UIObject::ParseMainParameters(int argc, char** argv)
 	sGlobalHelp += "   " + sToolName + " -o scenario.txt\n";
 	sGlobalHelp += "   " + sToolName + " -i scenario.txt -r less:more -r 70:90\n";
 	sGlobalHelp += "\n";
-	sGlobalHelp += "In the first example all the logs are stored in the file log.txt\n";
-	sGlobalHelp +=
-	    "In the second example, " + sToolName + " records all user interactions in the file scenario.txt\n";
-	sGlobalHelp += "In the last example, " + sToolName + " replays all user interactions stored in the\n";
-	sGlobalHelp += "file scenario.txt after having replaced 'less' by 'more' and '70' by '90'\n";
+	sGlobalHelp += "The first example stores all logs in the file log.txt.\n";
+	sGlobalHelp += "The second records user interactions in scenario.txt.\n";
+	sGlobalHelp += "The last replays commands from scenario.txt, replacing 'less' with 'more'\n"
+		       "   and '70' with '90'.\n";
 	sGlobalHelp += "\n";
-	sGlobalHelp +=
-	    "Use /dev/stdout or /dev/stderr as the output file for -e, -o, -O and -p to write to standard streams.\n";
+	sGlobalHelp += "Note: For output options (-e, -o, -O, -p), use /dev/stdout or /dev/stderr\n"
+		       "   to write to a standard stream (also supported on Windows). Output lines\n"
+		       "   are prefixed with a label identifying their type.\n";
 
 	// Option sur le fichier d'erreur
 	oError = new CommandLineOption;
