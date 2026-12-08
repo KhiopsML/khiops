@@ -31,7 +31,7 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'digicert/code-signing-software-trust-action@v1.2.1'
-        - 'pypa/cibuildwheel@v4.3.1'
+        - 'pypa/cibuildwheel@v4.3.5'
         - 'pypa/gh-action-pypi-publish@release/v1'
     '.github/workflows/pack-rpm.yml':
         - 'actions/checkout@v7.0.1'
@@ -134,9 +134,9 @@ dependencies:
         repo_id: 204199630
         uses:
             - 'actions/cache@v4'
-    'pypa/cibuildwheel@v4.3.1':
-        ref: 'v4.3.1'
-        commit: 'sha1-b3395e271a35f73dad77f21802abe9b986dfe299'
+    'pypa/cibuildwheel@v4.3.5':
+        ref: 'v4.3.5'
+        commit: 'sha1-f9b966cfadf4109556cadc5bb39ddb72d0ce664e'
         owner_id: 647025
         repo_id: 85508223
         uses:
