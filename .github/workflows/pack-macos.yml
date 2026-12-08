@@ -138,8 +138,10 @@ jobs:
             -D KHIOPS_MACOS_JRE_DIR="$RUNNER_TEMP/khiops-jre" \
             -D KHIOPS_MACOS_VISUALIZATION_APP="$RUNNER_TEMP/Khiops Visualization Desktop.app"
           cmake --build build/macos-app --target MODL MODL_Coclustering khiops_jar norm_jar --parallel
-          cd build/macos-app
-          cpack -G DragNDrop
+          (cd build/macos-app && cpack -G DragNDrop)
+          DMG_PATH="build/Khiops-$(./scripts/khiops-version).dmg"
+          codesign --force --sign "$KHIOPS_CODESIGN_IDENTITY" --timestamp "$DMG_PATH"
+          codesign --verify --verbose=2 "$DMG_PATH"
       - name: Prepare notarization API key
         env:
           MAC_API_KEY: ${{ secrets.MAC_API_KEY }}

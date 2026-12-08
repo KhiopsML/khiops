@@ -149,13 +149,14 @@ for a downloaded DMG. To sign with a Developer ID certificate, set
 ```bash
 export KHIOPS_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)"
 (cd build/macos-app && cpack -G DragNDrop)
+codesign --force --sign "$KHIOPS_CODESIGN_IDENTITY" --timestamp "build/Khiops-$(./scripts/khiops-version).dmg"
 ```
 
-CPack does not notarize or staple the DMG. The CI workflow performs these steps with
-`xcrun notarytool` and `xcrun stapler`. If notarization is rejected, the workflow
-prints Apple's notarization log when it is available and does not attempt stapling.
-Before signing each app, CPack also signs the macOS native libraries embedded in
-FlatLaf's JAR using the same identity.
+CPack signs the applications and the macOS native libraries embedded in FlatLaf's
+JAR, but not the DMG itself. The CI workflow signs the DMG, then notarizes and staples
+it with `xcrun notarytool` and `xcrun stapler`. If notarization is rejected, the
+workflow prints Apple's notarization log when it is available and does not attempt
+stapling.
 
 ## Validation
 
