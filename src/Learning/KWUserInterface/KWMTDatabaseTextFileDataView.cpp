@@ -27,7 +27,6 @@ KWMTDatabaseTextFileDataView::KWMTDatabaseTextFileDataView()
 
 	// Parametrage de la vue sur la mapping multi-table
 	multiTableMappingArrayView = new KWMTDatabaseMappingArrayView;
-	multiTableMappingArrayView->SetLastColumnExtraWidth(5);
 	multiTableMappingArrayView->SetEditable(false);
 	multiTableMappingArrayView->GetFieldAt("DataTableName")->SetEditable(true);
 	AddListField("DatabaseFiles", "Database files", multiTableMappingArrayView);

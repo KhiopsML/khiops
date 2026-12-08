@@ -663,3 +663,28 @@ boolean GetImportanceMode()
 	}
 	return bImportanceMode;
 }
+
+boolean GetDerivedTableDeploymentMode()
+{
+	static boolean bIsInitialized = false;
+	static boolean bDerivedTableDeploymentMode = false;
+	ALString sDerivedTableDeploymentMode;
+
+	// Determination du mode au premier appel
+	if (not bIsInitialized)
+	{
+		// Recherche de la valeur de la variable d'environnement de l'option
+		sDerivedTableDeploymentMode = p_getenv("KhiopsDerivedTableDeploymentMode");
+		sDerivedTableDeploymentMode.MakeLower();
+
+		// Determination du mode
+		if (sDerivedTableDeploymentMode == "true")
+			bDerivedTableDeploymentMode = true;
+		else if (sDerivedTableDeploymentMode == "false")
+			bDerivedTableDeploymentMode = false;
+
+		// Memorisation du flag d'initialisation
+		bIsInitialized = true;
+	}
+	return bDerivedTableDeploymentMode;
+}

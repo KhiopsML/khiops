@@ -89,6 +89,12 @@ public:
 	// y compris leurs descendants natifs.
 	// Les chemins s'arretent avant les references aux tables externes, qui restent utilisables dans les calculs.
 	// Ils permettent de preparer le parametrage des noms de fichiers de sortie associes a ces chemins.
+	// Ce service optionnel est inactif par defaut: aucun mapping derive n'est alors disponible.
+	// Sa desactivation efface les specifications associees.
+
+	// Activation de la gestion des mappings derives
+	void SetDerivedTableMappingMode(boolean bValue);
+	boolean GetDerivedTableMappingMode() const;
 
 	// Acces aux mappings derives utilisables de la base.
 	ObjectArray* GetDerivedTableMappings();
@@ -285,6 +291,7 @@ protected:
 	// Gestionnaires des mappings de la base
 	mutable KWMTDatabaseMappingManager mappingManager;
 	mutable KWMTDatabaseDerivedMappingManager derivedMappingManager;
+	boolean bDerivedTableMappingMode;
 
 	// Fraicheur des specifications et de leur verification, pour bufferiser la methode Check
 	// En theorie, la fraicheur ne capture pas de facon exhaustive toutes les modifications possibles

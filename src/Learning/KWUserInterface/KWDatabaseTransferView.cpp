@@ -42,7 +42,7 @@ KWDatabaseTransferView::KWDatabaseTransferView()
 
 	// Ajout du parametrage de la base destination, creee de facon generique
 	targetDatabaseView = KWDatabaseView::CreateDefaultDatabaseTechnologyView();
-	targetDatabaseView->ToWriteOnlyMode();
+	targetDatabaseView->ToDeploymentOutputMode();
 	targetDatabaseView->SetObject(targetDatabase);
 	AddCardField("TargetDatabase", "Output database", targetDatabaseView);
 
@@ -105,6 +105,8 @@ void KWDatabaseTransferView::InitializeSourceDatabase(KWDatabase* database, cons
 	int nMapping;
 
 	require(database != NULL);
+	require(not database->IsMultiTableTechnology() or
+		not cast(KWMTDatabase*, database)->GetDerivedTableMappingMode());
 
 	// Memorisation du fichier dictionnaire
 	sClassFileName = sDatabaseClassFileName;
@@ -133,8 +135,11 @@ void KWDatabaseTransferView::InitializeSourceDatabase(KWDatabase* database, cons
 	// Dans le cas multi-tables, les tables externes et les chemins inutilises ne doivent pas etre specifies
 	if (targetDatabase->IsMultiTableTechnology())
 	{
-		// Nettoyage des noms de fichiers des tables externes et des chemins secondaires inutilises
+		// Activation des mappings derives pour la base cible
 		targetMTDatabase = cast(KWMTDatabase*, targetDatabase);
+		targetMTDatabase->SetDerivedTableMappingMode(GetDerivedTableDeploymentMode());
+
+		// Nettoyage des noms de fichiers des tables externes et des chemins secondaires inutilises
 		for (nMapping = 0; nMapping < targetMTDatabase->GetMultiTableMappings()->GetSize(); nMapping++)
 		{
 			mapping =
@@ -241,6 +246,7 @@ void KWDatabaseTransferView::Open()
 void KWDatabaseTransferView::TransferDatabase()
 {
 	boolean bOk = true;
+	boolean bTrace = false;
 	ObjectArray oaSourceDatabaseFileSpecs;
 	ObjectArray oaTargetDatabaseFileSpecs;
 	ALString sOutputPathName;
@@ -417,6 +423,37 @@ void KWDatabaseTransferView::TransferDatabase()
 	// Transformation des donnees (enfin!)
 	if (bOk)
 	{
+		// Trace pour verifier la liste des mappings disponibles en ecriture
+		if (bTrace)
+		{
+			if (workingTargetDatabase->IsMultiTableTechnology())
+			{
+				targetMTDatabase = cast(KWMTDatabase*, workingTargetDatabase);
+
+				// Tables en sortie standard
+				cout << "Output data tables\n";
+				for (nMapping = 0; nMapping < targetMTDatabase->GetTableNumber(); nMapping++)
+				{
+					mapping = cast(KWMTDatabaseMapping*,
+						       targetMTDatabase->GetMultiTableMappings()->GetAt(nMapping));
+					if (not targetMTDatabase->IsReferencedClassMapping(mapping))
+						cout << "\t" << mapping->GetDataPath() << "\t"
+						     << mapping->GetDataTableName() << "\n";
+				}
+
+				// Tables en sortie derivees
+				cout << "Derived data tables\n";
+				for (nMapping = 0; nMapping < targetMTDatabase->GetDerivedTableMappingNumber();
+				     nMapping++)
+				{
+					mapping = cast(KWMTDatabaseMapping*,
+						       targetMTDatabase->GetDerivedTableMappings()->GetAt(nMapping));
+					cout << "\t" << mapping->GetDataPath() << "\t" << mapping->GetDataTableName()
+					     << "\n";
+				}
+			}
+		}
+
 		// Demarrage du suivi de la tache
 		TaskProgression::SetTitle("Deploy model " + sourceDatabase->GetClassName());
 		TaskProgression::Start();

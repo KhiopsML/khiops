@@ -35,7 +35,26 @@ void KWDatabaseSpecView::SetDataView(UIObjectView* formatView)
 
 UIObjectView* KWDatabaseSpecView::GetDataView()
 {
+	if (GetFieldIndex("Data") == -1)
+		return NULL;
 	return cast(UIObjectView*, GetFieldAt("Data"));
+}
+
+void KWDatabaseSpecView::SetDerivedTableView(UIObjectArrayView* derivedTableView)
+{
+	require(GetFieldIndex("DerivedDatabaseFiles") == -1);
+	require(derivedTableView != NULL);
+
+	// Ajout d'un onglet reserve a la sortie de deploiement
+	AddListField("DerivedDatabaseFiles", "Derived table files", derivedTableView);
+	derivedTableView->SetVisible(false);
+}
+
+UIObjectArrayView* KWDatabaseSpecView::GetDerivedTableView()
+{
+	if (GetFieldIndex("DerivedDatabaseFiles") == -1)
+		return NULL;
+	return cast(UIObjectArrayView*, GetFieldAt("DerivedDatabaseFiles"));
 }
 
 void KWDatabaseSpecView::ToBasicReadMode()
@@ -52,6 +71,8 @@ void KWDatabaseSpecView::ToBasicReadMode()
 	// Parametrage de la visibilite des fiches de Sampling et Selection
 	GetFieldAt("Sampling")->SetVisible(false);
 	GetFieldAt("Selection")->SetVisible(false);
+	if (GetDerivedTableView() != NULL)
+		GetDerivedTableView()->SetVisible(false);
 
 	// Supression des onglets
 	SetStyle("");
@@ -71,6 +92,22 @@ void KWDatabaseSpecView::ToWriteOnlyMode()
 	dataView = cast(UIObjectView*, GetFieldAt("Data"));
 	if (dataView->GetFieldIndex("DatabaseFormatDetector") >= 0)
 		dataView->GetFieldAt("DatabaseFormatDetector")->SetVisible(false);
+}
+
+void KWDatabaseSpecView::ToDeploymentOutputMode()
+{
+	require(Check());
+
+	// Conservation des reglages d'ecriture seulement
+	ToWriteOnlyMode();
+
+	// Affichage des onglets natifs et derives si la liste des tables derivees est disponible
+	if (GetDerivedTableDeploymentMode() and GetDerivedTableView() != NULL)
+	{
+		SetStyle("TabbedPanes");
+		GetDataView()->SetParameters("");
+		GetDerivedTableView()->SetVisible(true);
+	}
 }
 
 KWDatabase* KWDatabaseSpecView::GetKWDatabase()

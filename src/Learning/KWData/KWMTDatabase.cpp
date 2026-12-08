@@ -9,6 +9,7 @@ KWMTDatabase::KWMTDatabase()
 	nSkippedRecordNumber = 0;
 	mappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
 	derivedMappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
+	bDerivedTableMappingMode = false;
 	dataTableDriverCreator = new KWDataTableDriver;
 	lExternalTablesEncodingErrorNumber = 0;
 	nFreshness = 0;
@@ -59,6 +60,7 @@ void KWMTDatabase::CopyFrom(const KWDatabase* kwdSource)
 	assert(mappingManager.IsMainMappingInitialized());
 
 	// Copie des mappings derives et reconstruction de leur vue non possedante
+	bDerivedTableMappingMode = kwmtdSource->bDerivedTableMappingMode;
 	derivedMappingManager.CopyFrom(&kwmtdSource->derivedMappingManager);
 
 	// Memorisation des indicateurs de fraicheur
@@ -86,6 +88,8 @@ int KWMTDatabase::Compare(const KWDatabase* kwdSource) const
 	// Comparaison du mapping
 	if (nCompare == 0)
 		nCompare = mappingManager.Compare(&kwmtdSource->mappingManager);
+	if (nCompare == 0)
+		nCompare = CompareBoolean(GetDerivedTableMappingMode(), kwmtdSource->GetDerivedTableMappingMode());
 	if (nCompare == 0)
 		nCompare = derivedMappingManager.Compare(&kwmtdSource->derivedMappingManager);
 	return nCompare;
@@ -308,7 +312,8 @@ void KWMTDatabase::UpdateMultiTableMappings()
 	}
 
 	// Mise a jour des mappings contenant des relations derivees
-	UpdateDerivedTableMappings(mainClass);
+	if (GetDerivedTableMappingMode())
+		UpdateDerivedTableMappings(mainClass);
 
 	// Mise a jour de la fraicheur
 	nFreshness++;
@@ -318,6 +323,36 @@ void KWMTDatabase::UpdateMultiTableMappings()
 		mappingManager.Write(cout);
 	ensure(mappingManager.GetMainClassName() == "" or mainClass == NULL or mappingManager.GetDataPathNumber() > 0);
 	ensure(mappingManager.IsMainMappingInitialized());
+}
+
+void KWMTDatabase::SetDerivedTableMappingMode(boolean bValue)
+{
+	require(not IsOpenedForRead());
+	require(not IsOpenedForWrite());
+
+	// Synchronisation des mappings uniquement lors d'un changement de mode
+	if (bDerivedTableMappingMode != bValue)
+	{
+		bDerivedTableMappingMode = bValue;
+		if (bDerivedTableMappingMode)
+			UpdateDerivedTableMappings(KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName()));
+		else
+		{
+			// Conservation d'un mapping principal valide, sans specification derivee
+			derivedMappingManager.Reset();
+			derivedMappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
+			derivedMappingManager.GetMainMapping()->SetClassName(GetClassName());
+			derivedMappingManager.GetMainMapping()->SetOriginClassName(GetClassName());
+		}
+
+		// Invalidation des verifications bufferisees
+		nFreshness++;
+	}
+}
+
+boolean KWMTDatabase::GetDerivedTableMappingMode() const
+{
+	return bDerivedTableMappingMode;
 }
 
 ObjectArray* KWMTDatabase::GetDerivedTableMappings()
@@ -419,7 +454,7 @@ boolean KWMTDatabase::CheckPartially(boolean bWriteOnly) const
 
 		// Verification du mapping
 		bOk = mappingManager.CheckPartially(bWriteOnly);
-		if (bOk)
+		if (bOk and GetDerivedTableMappingMode())
 			bOk = derivedMappingManager.CheckPartially(bWriteOnly);
 		if (bOk)
 			bOk = CheckDataTableNameUniqueness();
@@ -815,6 +850,7 @@ void KWMTDatabase::UpdateDerivedTableMappings(KWClass* mainClass)
 	int i;
 	int j;
 
+	require(GetDerivedTableMappingMode());
 	require(derivedMappingManager.IsMainMappingInitialized());
 
 	// Memorisation des specifications des mappings derives precedents

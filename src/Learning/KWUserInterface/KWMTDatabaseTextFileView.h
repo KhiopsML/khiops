@@ -42,6 +42,9 @@ public:
 	// de sa composition sont specifies
 	void ToWriteOnlyMode() override;
 
+	// Parametrage de la base et de la liste de ses mappings derives
+	void SetObject(Object* object) override;
+
 	// Creation dynamique
 	KWDatabaseView* Create() const override;
 

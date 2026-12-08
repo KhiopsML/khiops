@@ -1135,7 +1135,7 @@ public:
 	void SetErgonomy(int nValue);
 	int GetErgonomy() const;
 
-	// Definition du nombre de lignes a affichees (defaut: 0, comportement automatique)
+	// Definition du nombre de lignes a afficher (defaut: 0, comportement automatique)
 	void SetLineNumber(int nValue);
 	int GetLineNumber() const;
 

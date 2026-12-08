@@ -76,6 +76,9 @@ public:
 	// format), les fiches de Sampling et Selection devenant invisibles
 	virtual void ToWriteOnlyMode();
 
+	// Passage en mode sortie de deploiement: ecriture seulement, avec l'onglet des tables derivees s'il existe
+	virtual void ToDeploymentOutputMode();
+
 	// Specialisation des listes d'aide, en ajoutant le chemin d'acces a la fiche si elle n'est
 	// pas destinee a etre ouverte directement, mais en tant que sous-fiche.
 	// Par exemple, appeler SetHelpListViewPath("TrainDatabase") si la fiche est une sous-fiche

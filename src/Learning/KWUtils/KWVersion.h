@@ -170,3 +170,7 @@ boolean GetVarPartDeploymentMode();
 
 // Indicateur du mode de calcul des indicateurs de coclustering : importance (nouveau ) ou interest/typicality (ancien)
 boolean GetImportanceMode();
+
+// Indicateur du mode de deploiement des tables derivees (defaut: false)
+// Ce mode est controlable par la variable d'environnement KhiopsDerivedTableDeploymentMode a true ou false
+boolean GetDerivedTableDeploymentMode();

@@ -200,6 +200,18 @@ void KWDatabaseView::ToWriteOnlyMode()
 	databaseSpecView->ToWriteOnlyMode();
 }
 
+void KWDatabaseView::ToDeploymentOutputMode()
+{
+	KWDatabaseSpecView* databaseSpecView;
+
+	// Conservation des reglages d'ecriture propres a la technologie
+	ToWriteOnlyMode();
+
+	// Parametrage des onglets de sortie de deploiement
+	databaseSpecView = cast(KWDatabaseSpecView*, GetFieldAt("DatabaseSpec"));
+	databaseSpecView->ToDeploymentOutputMode();
+}
+
 void KWDatabaseView::SetHelpListViewPath(const ALString& sViewPath)
 {
 	KWDatabaseSelectionView* selectionView;

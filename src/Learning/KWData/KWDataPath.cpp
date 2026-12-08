@@ -883,7 +883,7 @@ int KWDataPathManager::Compare(const KWDataPathManager* aSource) const
 
 	// Comparaisons de base
 	if (nCompare == 0)
-		nCompare = GetMainClassName() == aSource->GetMainClassName();
+		nCompare = GetMainClassName().Compare(aSource->GetMainClassName());
 	if (nCompare == 0)
 		nCompare = CompareBoolean(IsRuleCreationManaged(), aSource->IsRuleCreationManaged());
 

@@ -25,6 +25,9 @@ KWMTDatabaseMappingArrayView::KWMTDatabaseMappingArrayView()
 
 	// ## Custom constructor
 
+	// Largeur supplementaire pour les noms de fichiers
+	SetLastColumnExtraWidth(5);
+
 	// Specialisation des extensions
 	GetFieldAt("DataTableName")->SetParameters("Data\ntxt\ncsv");
 

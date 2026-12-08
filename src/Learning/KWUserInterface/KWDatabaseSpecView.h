@@ -8,6 +8,7 @@
 #include "KWDatabase.h"
 #include "KWDatabaseSamplingView.h"
 #include "KWDatabaseSelectionView.h"
+#include "KWVersion.h"
 
 ////////////////////////////////////////////////////////////
 // Classe KWDatabaseSpecView
@@ -16,6 +17,7 @@
 //   - Data: specification du ou des fichiers et de leur format, a parametrer
 //   - Sampling: specification d'echantillonnage
 //   - Selection: specification de selection
+// Un onglet optionnel permet d'editer les fichiers des tables derivees en sortie de deploiement
 class KWDatabaseSpecView : public UIObjectView
 {
 public:
@@ -28,7 +30,16 @@ public:
 	// et doit etre specifiee avant utilisation de la classre
 	// Memoire: appartient a l'appele
 	void SetDataView(UIObjectView* formatView);
+
+	// Acces a la fiche Data, ou NULL si elle n'a pas ete specifiee
 	UIObjectView* GetDataView();
+
+	// Parametrage optionnel de la liste des fichiers des tables derivees, masquee par defaut
+	// Memoire: la vue appartient a l'appele, son tableau d'objets reste gere par l'appelant
+	void SetDerivedTableView(UIObjectArrayView* derivedTableView);
+
+	// Acces a la liste des fichiers des tables derivees, ou NULL si elle n'a pas ete specifiee
+	UIObjectArrayView* GetDerivedTableView();
 
 	// Passage en mode de lecture basique
 	// En mode lecture basique, seule la fiche de saisie Data de la base est visible (avec le detecteur de format),
@@ -39,6 +50,9 @@ public:
 	// En mode ecriture seulement, seule la fiche de saisie Data de la base est visible (sans le detecteur de
 	// format), les fiches de Sampling et Selection devenant invisibles
 	void ToWriteOnlyMode();
+
+	// Passage en mode sortie de deploiement: ecriture seulement, avec l'onglet des tables derivees s'il existe
+	void ToDeploymentOutputMode();
 
 	// Acces a l'objet edite
 	KWDatabase* GetKWDatabase();
