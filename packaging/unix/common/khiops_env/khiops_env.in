@@ -99,6 +99,10 @@ fi
 IS_MACOS_APP="@IS_MACOS_APP@"
 NO_MPI=false
 KHIOPS_MPI_COMMAND=""
+KHIOPS_MPI_HOME=""
+if [[ -z $HOME ]]; then
+    KHIOPS_MPI_HOME=${TMPDIR:-${TEMP:-${TMP:-/tmp}}}
+fi
 if [[ "$IS_MACOS_APP" == "true" ]]; then
     for _BREW_PREFIX in /opt/homebrew /usr/local; do
         if [[ -x "$_BREW_PREFIX/bin/mpiexec" ]]; then
@@ -108,7 +112,7 @@ if [[ "$IS_MACOS_APP" == "true" ]]; then
     done
     if [[ ! -x "$_BREW_MPIEXEC" ]] ||
          # Check if the available MPI implementation matches the expected one
-        ! _MPI_VERSION=$("$_BREW_MPIEXEC" --version 2>&1) ||
+        ! _MPI_VERSION=$(HOME="${HOME:-$KHIOPS_MPI_HOME}" "$_BREW_MPIEXEC" --version 2>&1) ||
         [[ "$_MPI_VERSION" != *"@MPI_FULL_NAME@"* ]]; then
         NO_MPI=true
         KHIOPS_MPI_ERROR="@MPI_FULL_NAME@ not found: Khiops is running in serial mode. Install it with brew to enable parallel computation."
@@ -140,10 +144,6 @@ KHIOPS_COCLUSTERING_PATH=@MODL_PATH@@MODL_COCLUSTERING_NAME@
 if [[ "$NO_MPI" == "true" ]]; then
     KHIOPS_MPI_HOME=""
 else
-    if [[ -z $HOME ]]; then
-        KHIOPS_MPI_HOME=${TMPDIR:-${TEMP:-${TMP:-/tmp}}}
-    fi
-
     if [[ -z $KHIOPS_MPI_ERROR ]]; then
         KHIOPS_MPI_COMMAND="$_MPIEXEC $_MPI_EXTRA_FLAGS @MPI_EXTRA_FLAG@ $KHIOPS_MPI_EXTRA_FLAGS"
         @SET_PROC_NUMBER@

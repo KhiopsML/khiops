@@ -87,6 +87,12 @@ runs:
           echo "::error::KHIOPS_MPI_HOME is not set to $_EXPECTED_HOME"
           false
         fi
+        if [[ -n "$KHIOPS_MPI_ERROR" || -z "$KHIOPS_MPI_COMMAND" ]];
+        then
+          echo "::error::MPI is unavailable without HOME: $KHIOPS_MPI_ERROR"
+          false
+        fi
+        "$KHIOPS_ENV_DIR/khiops" -s
         export HOME=$_HOME
         unset _EXPECTED_HOME
         unset _HOME
