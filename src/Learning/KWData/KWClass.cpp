@@ -2277,7 +2277,10 @@ void KWClass::Write(ostream& ost) const
 		GetNextAttribute(attribute);
 	}
 
-	// Commentaire internes
+	// Commentaires internes
+	// Ajout d'une ligne vide si commentaire non vide et si le nombre d'attributs est non nul
+	if (GetInternalComments()->GetSize() > 0 and GetAttributeNumber() > 0)
+		ost << "\n";
 	for (i = 0; i < GetInternalComments()->GetSize(); i++)
 		ost << "\t// " << GetInternalComments()->GetAt(i) << "\n";
 	ost << "};\n";
