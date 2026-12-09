@@ -197,7 +197,8 @@ protected:
 	static boolean bIsAtLeastOneError;
 
 	// Affichage des messages dans la console
-	// Avec l'utilisation de /dev/stdout comme fichier
+	// Avec l'utilisation de /dev/stdout ou /dev/stderr comme chemin
+	// Pris en charge egalement sous Windows
 	static boolean bPrintMessagesInConsole;
 
 	// Methode pour ignorer le controle de flow des erreurs

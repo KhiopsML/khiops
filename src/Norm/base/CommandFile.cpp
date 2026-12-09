@@ -51,15 +51,12 @@ void CommandFile::SetOutputCommandFileName(const ALString& sFileName)
 
 	sOutputCommandFileName = sFileName;
 
-	// Si les fichier de sortie est /dev/stdout ou /dev/stderr, c'est une redirection vers la console
+	// Si le fichier de sortie est un flux standard, les lignes sont prefixees dans la console
+	// Sous Linux et macOS, /dev/stdout et /dev/stderr designent ces flux.
+	// Sous Windows, Khiops reconnait ces chemins comme des alias vers stdout et stderr.
 	bPrintOutputInConsole = false;
-#ifdef __linux_or_apple__
 	if (sOutputCommandFileName == "/dev/stdout" or sOutputCommandFileName == "/dev/stderr")
 		bPrintOutputInConsole = true;
-#elif defined(_WIN32)
-	if (sOutputCommandFileName == "CON")
-		bPrintOutputInConsole = true;
-#endif
 }
 
 void CommandFile::SetBatchMode(boolean bValue)
@@ -195,7 +192,8 @@ boolean CommandFile::OpenOutputCommandFile()
 	require(not IsOutputCommandFileOpened());
 
 	// Creation si necessaire des repertoires intermediaires
-	PLRemoteFileService::MakeDirectories(FileService::GetPathName(sOutputCommandFileName));
+	if (not GetPrintOutputInConsole())
+		PLRemoteFileService::MakeDirectories(FileService::GetPathName(sOutputCommandFileName));
 
 	// Fermeture du fichier si celui-ci est deja ouvert
 	// Ce cas peut arriver si on appelle plusieurs fois ParseParameters (notamment via MODL_dll)
@@ -208,7 +206,7 @@ boolean CommandFile::OpenOutputCommandFile()
 	if (FileService::GetURIScheme(sOutputCommandFileName) == "")
 		sfoOutputCommands.SetFlushStandardMode(true);
 
-	// Ouverture du fichier en ecriture
+	// Ouverture du fichier ou du flux standard en ecriture (egalement pris en charge sous Windows par sfoOutputCommands)
 	sfoOutputCommands.SetFileName(sOutputCommandFileName);
 	bOk = sfoOutputCommands.Open();
 	return bOk;
