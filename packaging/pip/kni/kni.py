@@ -497,32 +497,4 @@ class KNI:
         """
         if not isinstance(error_code, int):
             raise TypeError(f"error_code must be int, not {type(error_code).__name__}")
-        error_messages = {
-            KNI.KNI_OK: "Success",
-            KNI.KNI_ErrorRunningFunction: "Another KNI function is currently running",
-            KNI.KNI_ErrorDictionaryFileName: "Bad dictionary file name",
-            KNI.KNI_ErrorDictionaryMissingFile: "Dictionary file does not exist",
-            KNI.KNI_ErrorDictionaryFileFormat: "Bad dictionary format",
-            KNI.KNI_ErrorDictionaryName: "Bad dictionary name",
-            KNI.KNI_ErrorMissingDictionary: "Dictionary not found in dictionary file",
-            KNI.KNI_ErrorTooManyStreams: "Too many streams opened",
-            KNI.KNI_ErrorStreamHeaderLine: "Bad stream header line",
-            KNI.KNI_ErrorFieldSeparator: "Bad field separator",
-            KNI.KNI_ErrorStreamHandle: "Bad stream handle",
-            KNI.KNI_ErrorStreamOpened: "Stream already opened",
-            KNI.KNI_ErrorStreamNotOpened: "Stream not opened",
-            KNI.KNI_ErrorStreamInputRecord: "Bad input record",
-            KNI.KNI_ErrorStreamInputRead: "Problem reading input record",
-            KNI.KNI_ErrorStreamOutputRecord: "Output record too long",
-            KNI.KNI_ErrorMissingSecondaryHeader: "Missing secondary table header",
-            KNI.KNI_ErrorMissingExternalTable: "Missing external table",
-            KNI.KNI_ErrorDataRoot: "Bad data root",
-            KNI.KNI_ErrorDataPath: "Bad data path",
-            KNI.KNI_ErrorDataTableFile: "Bad data table file",
-            KNI.KNI_ErrorLoadDataTable: "Problem loading external data tables",
-            KNI.KNI_ErrorMemoryOverflow: "Memory overflow",
-            KNI.KNI_ErrorStreamOpening: "Stream could not be opened",
-            KNI.KNI_ErrorStreamOpeningNotFinished: "Multi-table stream opening not finished",
-            KNI.KNI_ErrorLogFile: "Bad error file",
-        }
-        return error_messages.get(error_code, f"Unknown error code: {error_code}")
+        return self._lib.KNIErrorLabel(error_code)
