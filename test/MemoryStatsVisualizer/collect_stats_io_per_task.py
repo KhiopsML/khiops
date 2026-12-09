@@ -217,47 +217,60 @@ def collect_stats_io_by_task(file_name, suffix=None):
                         total_read_number = 0
                         total_write_number = 0
                         total_get_file_size_number = 0
+                if "Run Begin" in label:
                     # Initialize task stats
                     task_name = utils.extract_task_name(label)
                     start_index = i
                     task_process_number = 0
                 if "Run End" in label:
                     # Collect task stats
-                    assert task_name == utils.extract_task_name(label)
-                    assert start_index != -1
-                    if process_id == 0:
-                        task_durations.append(
+                    end_task_name = utils.extract_task_name(label)
+                    if start_index == -1 or task_name != end_task_name:
+                        print(
+                            f"Warning: {process_file_name} has a Run End without "
+                            f"a matching Run Begin for task {end_task_name}; "
+                            "task duration is omitted."
+                        )
+                    else:
+                        if process_id == 0:
+                            task_durations.append(
+                                [
+                                    task_name,
+                                    data_time[start_index],
+                                    data_time[i] - data_time[start_index],
+                                ]
+                            )
+                        process_tasks.append(
                             [
-                                task_name,
+                                (
+                                    "Master"
+                                    if process_id == 0
+                                    else "Slave" + str(process_id)
+                                ),
+                                0 if process_id == 0 else 1,
                                 data_time[start_index],
                                 data_time[i] - data_time[start_index],
+                                task_process_number,
+                                total_read_time,
+                                total_write_time,
+                                total_read_number,
+                                total_write_number,
+                                total_get_file_size_number,
+                                counter_delta(data_total_alloc, i, start_index),
+                                counter_delta(data_total_granted, i, start_index),
+                                task_name,
                             ]
                         )
-                    process_tasks.append(
-                        [
-                            "Master" if process_id == 0 else "Slave" + str(process_id),
-                            0 if process_id == 0 else 1,
-                            data_time[start_index],
-                            data_time[i] - data_time[start_index],
-                            task_process_number,
-                            total_read_time,
-                            total_write_time,
-                            total_read_number,
-                            total_write_number,
-                            total_get_file_size_number,
-                            counter_delta(data_total_alloc, i, start_index),
-                            counter_delta(data_total_granted, i, start_index),
-                            task_name,
-                        ]
-                    )
-                    total_read_time = 0
-                    total_write_time = 0
-                    total_read_number = 0
-                    total_write_number = 0
-                    total_get_file_size_number = 0
-                    # Initialize inter-task stats
-                    if process_id == 0:
-                        inter_task_start_index = i
+                        total_read_time = 0
+                        total_write_time = 0
+                        total_read_number = 0
+                        total_write_number = 0
+                        total_get_file_size_number = 0
+                        start_index = -1
+                        task_name = ""
+                        # Initialize inter-task stats
+                        if process_id == 0:
+                            inter_task_start_index = i
                 if " .SlaveProcess " in label and " Begin" in label:
                     task_process_number += 1
                 if label.startswith("driver "):
