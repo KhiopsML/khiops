@@ -94,7 +94,7 @@ def memory_ratio_study(root_dir):
     fig.show()
 
 
-def collect_stats_by_task(file_name, suffix=None):
+def collect_stats_io_by_task(file_name, suffix=None):
     """Collect per-task memory stats and write task duration intervals.
 
     Parameters
@@ -435,4 +435,4 @@ if __name__ == "__main__":
     utils.add_memory_log_argument(parser)
     utils.add_output_suffix_argument(parser)
     args = utils.parse_memory_log_args(parser)
-    collect_stats_by_task(args.memory_log, suffix=args.suffix)
+    collect_stats_io_by_task(args.memory_log, suffix=args.suffix)
