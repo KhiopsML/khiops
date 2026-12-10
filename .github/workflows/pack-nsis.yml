@@ -278,8 +278,22 @@ jobs:
         shell: bash
         run: |
           7z x KNI-${{ needs.build.outputs.khiops-version }}.zip -o${GITHUB_WORKSPACE}/KNI
-      - name: Test KNI zip
-        uses: $/.github/actions/test-kni
+          7z x kni-transfer-${{ needs.build.outputs.khiops-version }}.zip -o${GITHUB_WORKSPACE}/KNITransfer
+          transfer=$(find "$GITHUB_WORKSPACE/KNITransfer" -name KNITransfer.exe -print)
+          test -f "$transfer"
+          cp "$transfer" "$GITHUB_WORKSPACE/KNI/bin/KNITransfer.exe"
+          test -f "$GITHUB_WORKSPACE/KNI/bin/KhiopsNativeInterface.dll"
+      - name: Run standard KNI tests
+        uses: $/.github/actions/run-standard-tests
+        with:
+          warning_as_error: true
+          running-mode: serial
+          test-khiops: false
+          test-coclustering: false
+          test-kni: true
+          config: release
+          binary-path: ${{ github.workspace }}/KNI/bin
+          testing-context-description: kni-windows
   # Release is only executed on tags
   release:
     if: github.ref_type == 'tag'
