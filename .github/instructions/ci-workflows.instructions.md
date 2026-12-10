@@ -21,7 +21,6 @@ Reusable composite actions called by workflows:
 | **run-standard-tests** | Run LearningTest suite (Khiops, Coclustering, KNI) | `running-mode`, `config`, `binary-path`, `testing-context-description`, `warning_as_error` |
 | **test-khiops-install** | Validate `khiops_env`, `khiops -s`, MPI config | `bin-dir` |
 | **test-khiops-on-iris** | Functional Iris test for Khiops + Coclustering | `os-decription`, `show-openmpi-errors` |
-| **test-kni** | Test KNI C and Java examples (mono/multi-table) | None |
 
 ### Action Guidelines
 

@@ -1,0 +1,53 @@
+---
+name: Test KNI tutorial
+# Test the tutorial's C, Java and Python examples against the current KNI library
+# on Linux and Windows, independently of tutorial publication.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/Learning/KhiopsNativeInterface/**
+      - src/Learning/KNITransfer/KNIRecodeFile.cpp
+      - src/Learning/KNITransfer/KNIRecodeFile.h
+      - src/Learning/KNITransfer/KNIRecodeMTFiles.cpp
+      - src/Learning/KNITransfer/KNIRecodeMTFiles.h
+      - packaging/common/KNI/**
+      - packaging/pip/kni/**
+      - test/LearningTest/datasets/Iris/**
+      - test/LearningTest/MTdatasets/SpliceJunction/**
+      - test/UnitTests/KNITest/ModelingIris.kdic
+      - .github/workflows/test-kni-tutorial.yml
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        setup:
+          - {os: ubuntu-latest, preset: linux-gcc-release}
+          - {os: windows-2025-vs2026, preset: windows-msvc-release}
+    runs-on: ${{ matrix.setup.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build KNI
+        uses: $/.github/actions/build-khiops
+        with:
+          preset-name: ${{ matrix.setup.preset }}
+          override-flags: -DMPI=OFF -DBUILD_JARS=OFF -DTESTING=OFF
+          targets: KhiopsNativeInterface
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          check-latest: true
+      - name: Prepare tutorial
+        shell: bash
+        run: bash packaging/common/KNI/prepare-tutorial.sh "build/${{ matrix.setup.preset }}"
+          "$RUNNER_TEMP/kni-tutorial"
+      - name: Download JNA
+        shell: bash
+        run: curl --fail --location --silent --show-error https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar
+          --output "$RUNNER_TEMP/jna.jar"
+      - name: Test tutorial examples
+        shell: bash
+        run: python packaging/common/KNI/test-tutorial.py "build/${{ matrix.setup.preset }}"
+          "$RUNNER_TEMP/kni-tutorial" "$RUNNER_TEMP/jna.jar"

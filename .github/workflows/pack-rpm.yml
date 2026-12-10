@@ -179,10 +179,17 @@ jobs:
           yum install -y ./artifacts/kni*
       - name: Checkout sources
         uses: actions/checkout@v7.0.1
+      - name: Run standard KNI tests
+        uses: $/.github/actions/run-standard-tests
         with:
-          sparse-checkout: .github
-      - name: Test KNI package
-        uses: $/.github/actions/test-kni
+          warning_as_error: true
+          running-mode: serial
+          test-khiops: false
+          test-coclustering: false
+          test-kni: true
+          config: release
+          binary-path: /usr/bin
+          testing-context-description: kni-rpm-${{ matrix.os }}
   # Release is only executed on tags
   release:
     if: github.ref_type == 'tag'
