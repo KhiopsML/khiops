@@ -21,7 +21,6 @@ Reusable composite actions called by workflows:
 | **run-standard-tests** | Run LearningTest suite (Khiops, Coclustering, KNI) | `running-mode`, `config`, `binary-path`, `testing-context-description`, `warning_as_error` |
 | **test-khiops-install** | Validate `khiops_env`, `khiops -s`, MPI config | `bin-dir` |
 | **test-khiops-on-iris** | Functional Iris test for Khiops + Coclustering | `os-decription`, `show-openmpi-errors` |
-| **test-kni** | Test KNI C and Java examples (mono/multi-table) | None |
 
 ### Action Guidelines
 
@@ -38,7 +37,7 @@ Reusable composite actions called by workflows:
 Keep trigger behavior aligned with repository conventions:
 - **PR-triggered workflows**: run only when relevant files change (source changes for tests, packaging/CMake changes for packaging)
 - **Tag-triggered workflows**: packaging/release workflows
-- **Manual workflows** (`workflow_dispatch`): heavy or exceptional jobs (macOS packaging, conda tests, container builds, tutorial sync)
+- **Manual workflows** (`workflow_dispatch`): heavy or exceptional jobs (macOS packaging, conda tests, container builds, tutorial publication)
 
 `retry-release-jobs.yml` monitors the five packaging workflows with `workflow_run`.
 After a failed first attempt triggered by a tag push, it retries failed jobs once;
@@ -46,6 +45,10 @@ GitHub also re-runs their dependent jobs. Manual runs and subsequent attempts ar
 not retried. The retry workflow must exist on the main branch. Its `push` filter
 assumes the monitored workflows only run on push for tags; update the retry logic
 if their triggers change, and update the monitored names if workflows are renamed.
+
+KNI tutorial testing and publication are separate workflows:
+- `test-kni-tutorial.yml` tests the locally maintained C, Java, and Python examples against the current KNI library on Linux and Windows.
+- `update-kni-tutorial.yml` prepares and publishes the generated tutorial to the external KNI-tutorial repository; it is not a substitute for testing the examples.
 
 When adding a new workflow or trigger:
 - Use `paths` filters to avoid unnecessary CI load
@@ -57,21 +60,25 @@ When adding a new workflow or trigger:
 Testing responsibilities:
 - `run-unit-tests.yml`: unit tests and fast validation
 - `run-standard-tests.yml`: end-to-end scenarios (Khiops, Coclustering, KNITransfer), serial and parallel paths
+- `test-kni-tutorial.yml`: end-to-end checks of the KNI tutorial examples against the built library
 - `pre-commit-checks.yml`: formatting and repository policy checks (`clang-format`, `black`, `cmake-format`, copyright, encoding)
 
 Guidelines:
 - Keep unit and integration scopes separated
 - Ensure parallel test coverage remains explicit when relevant
 - Keep per-platform matrices synchronized with supported platforms
+- Keep the tutorial test's PR path filters aligned with its KNI source, example, script, and data inputs
 
 ## Packaging Workflows
 
 Packaging responsibilities:
-- `pack-pip.yml`: Python wheels (`khiops-core`, `khiops-kni`, `khiops-knitransfer`)
+- `pack-pip.yml`: Python wheels (`khiops-core`, `khiops-kni`, `khiops-knitransfer`), including KNI standard tests and Python examples from the Khiops repository
 - `pack-debian.yml`: DEB packages
 - `pack-rpm.yml`: RPM packages
 - `pack-nsis.yml`: Windows NSIS installer
 - `pack-macos.yml`: signed and notarized macOS DMG
+
+The Debian, RPM, and NSIS workflows validate their packaged KNI artifacts with the standard KNI tests.
 
 Guidelines:
 - Keep package naming/versioning consistent with `KHIOPS_VERSION`

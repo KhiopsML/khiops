@@ -25,6 +25,11 @@ on:
       - packaging/pip/pyproject-khiops.toml
       - packaging/pip/pyproject-kni.toml
       - packaging/pip/pyproject-knitransfer.toml
+      - packaging/pip/kni/**
+      - packaging/common/KNI/**
+      - test/LearningTest/datasets/Iris/**
+      - test/LearningTest/MTdatasets/SpliceJunction/**
+      - test/UnitTests/KNITest/ModelingIris.kdic
 defaults:
   run:
     shell: bash
@@ -251,6 +256,7 @@ jobs:
         with:
           warning_as_error: true
           running-mode: parallel
+          test-kni: true
           config: release
           binary-path: ${{ steps.install_khiops_core_and_kni.outputs.BIN_DIR }}
           testing-context-description: pip-test-${{ matrix.setup.os }}-${{ matrix.setup.image
@@ -275,12 +281,6 @@ jobs:
           pattern: pkg-*
           path: wheelhouse
           merge-multiple: true
-      - name: Checkout KhiopsNativeInterface-tutorial
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: KhiopsML/KhiopsNativeInterface-tutorial
-          path: tutorial
-          ref: main
       - name: Install Python
         uses: actions/setup-python@v7.1.0
         with:
@@ -298,16 +298,17 @@ jobs:
       - name: Run python mono-table example
         shell: bash
         run: |
-          cd tutorial
-          bash $GITHUB_WORKSPACE/packaging/common/KNI/run-python.sh
+          python packaging/common/KNI/python/KNIRecodeFile.py \
+            test/UnitTests/KNITest/ModelingIris.kdic SNB_Iris \
+            test/LearningTest/datasets/Iris/Iris.txt "$RUNNER_TEMP/R_Iris_python.txt"
       - name: Check python mono-table results
         shell: bash
         run: |
-          if [ ! -f tutorial/R_Iris_python.txt ]; then
+          if [ ! -f "$RUNNER_TEMP/R_Iris_python.txt" ]; then
             echo "::error::R_Iris_python.txt is missing"
             false
           fi
-          if diff -q tutorial/R_Iris_python.txt packaging/common/KNI/results.ref/R_Iris.txt > /dev/null; then
+          if diff -q "$RUNNER_TEMP/R_Iris_python.txt" packaging/common/KNI/results.ref/R_Iris.txt > /dev/null; then
             echo "Python mono table recoding is OK"
           else
             echo "::error::Recoding issue with python"
@@ -316,16 +317,19 @@ jobs:
       - name: Run python multi-table example
         shell: bash
         run: |
-          cd tutorial
-          bash $GITHUB_WORKSPACE/packaging/common/KNI/run-multitable-python.sh
+          python packaging/common/KNI/python/KNIRecodeMTFiles.py \
+            -d packaging/common/KNI/data/ModelingSpliceJunction.kdic SNB_SpliceJunction \
+            -i packaging/common/KNI/data/SpliceJunction.txt 1 \
+            -s DNA packaging/common/KNI/data/SpliceJunctionDNA.txt 1 \
+            -o "$RUNNER_TEMP/R_SpliceJunction_python.txt"
       - name: Check python multi-table results
         shell: bash
         run: |
-          if [ ! -f tutorial/R_SpliceJunction_python.txt ]; then
+          if [ ! -f "$RUNNER_TEMP/R_SpliceJunction_python.txt" ]; then
             echo "::error::R_SpliceJunction_python.txt is missing"
             false
           fi
-          if diff -q tutorial/R_SpliceJunction_python.txt packaging/common/KNI/results.ref/R_SpliceJunction.txt > /dev/null; then
+          if diff -q "$RUNNER_TEMP/R_SpliceJunction_python.txt" packaging/common/KNI/results.ref/R_SpliceJunction.txt > /dev/null; then
             echo "Python multi table recoding is OK"
           else
             echo "::error::Recoding issue with python multi-table"
