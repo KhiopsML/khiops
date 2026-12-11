@@ -184,6 +184,11 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                                                                 jp.setBorder(BorderFactory.createCompoundBorder(
                                                                   BorderFactory.createEmptyBorder(15, 0, 0, 0),
                                                                   contentBorder));
+
+                                                        // Marquage du panel comme contenu des onglets si pas de parent
+                                                        if (getParentUnit() == null)
+                                                                jp.putClientProperty("Norm.tabbedPanes.content",
+                                                                                     Boolean.TRUE);
                                                         jp.setName(guiData.getIdentifier());
                                                         guiUnit.graphicAddField(jp, gbc);
 
@@ -218,11 +223,14 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                                 constraints.weighty = 1;
                                 constraints.gridwidth = GridBagConstraints.REMAINDER;
                                 // Si onglets de premier niveau, on supprime les marges autour du tabbed pane
-                                if (getParentUnit() == null)
+                                if (getParentUnit() == null) {
                                         constraints.insets = new Insets(0, 0, 0, 0);
-                                else
+                                } else {
+                                        // Sinon on met des marges autour du tabbed pane
+                                        tabbedPanes.putClientProperty("Norm.tabbedPanes", Boolean.TRUE);
                                         constraints.insets =
                                           new Insets(15, constraints.insets.left, 15, constraints.insets.right);
+                                }
                                 panel.add(tabbedPanes, constraints);
                                 refreshMenus();
                                 tabbedPanes.addChangeListener(this);

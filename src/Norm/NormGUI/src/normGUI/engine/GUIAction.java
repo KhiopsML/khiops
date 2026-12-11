@@ -38,6 +38,7 @@ public class GUIAction extends GUIObject
                         actionButton.setFont(smallButtonFont);
                         actionButton.setText(getLabel());
                         actionButton.setMargin(new Insets(3, 6, 3, 6));
+                        actionButton.putClientProperty("Norm.smallButton", Boolean.TRUE);
                 } else
                         actionButton = new JButton(getLabel());
                 applyOptionalIcon(actionButton);

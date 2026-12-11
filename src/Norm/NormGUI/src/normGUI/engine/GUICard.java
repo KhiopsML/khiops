@@ -162,6 +162,7 @@ public class GUICard extends GUIUnit
                                                                       ? ""
                                                                       : "  " + guiData.getLabel() + "  "),
                                                                   BorderFactory.createEmptyBorder(5, 10, 10, 10)));
+                                                                jp.putClientProperty("Norm.card.content", Boolean.TRUE);
                                                                 guiData.graphicAddField(jp, gbc);
                                                                 constraints.weightx = 1.0;
                                                                 constraints.weighty = 1.0;
@@ -187,6 +188,9 @@ public class GUICard extends GUIUnit
 
                         // Creation du panel sud
                         JPanel southPanel = new JPanel();
+
+                        // Marque le panel sud comme contenant des boutons d'action pour appliquer le style approprié
+                        southPanel.putClientProperty("Norm.card.actionButtons", Boolean.TRUE);
 
                         // Pour chaque action, on cree un bouton si necessaire
                         for (int i = 0; i < getActionCount(); i++) {
