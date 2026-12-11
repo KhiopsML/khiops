@@ -257,11 +257,11 @@ SystemFileDriver* SystemFileDriverCreator::LookupDriver(const ALString& sURIFile
 	}
 	else
 	{
-		// TODO charger la library a ce moment la
 		if (not driver->IsConnected())
 			driver->Connect();
 		if (not driver->IsConnected())
 		{
+			sMessage = driver->GetLastErrorMessage();
 			delete driver;
 			driver = NULL;
 		}
