@@ -14,10 +14,17 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.io.File;
+import java.io.IOException;
+import java.io.StringReader;
 import java.net.URL;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
+import javax.swing.JMenuItem;
 import javax.swing.JTextField;
+import javax.swing.text.MutableAttributeSet;
+import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLEditorKit;
+import javax.swing.text.html.parser.ParserDelegator;
 
 /**
  * Definit un objet d'interface
@@ -484,6 +491,50 @@ public abstract class GUIObject
          */
         public void setHelpText(String sValue) { sHelpText = sValue; }
 
+        private static void appendLineBreak(StringBuilder sText)
+        {
+                if (sText.length() > 0 && sText.charAt(sText.length() - 1) != '\n')
+                        sText.append('\n');
+        }
+
+        // UIObject::GetHtmlText (C++) ajoute des balises HTML aux textes multi-lignes pour Swing,
+        // ou conserve le HTML fourni explicitement. Les menus natifs macOS affichent ces balises litteralement.
+        // Extraire le texte pour ces menus, avec des separations de lignes pour les balises br, p, div et li.
+        // Ce traitement est limite aux info-bulles et ne vise pas une conversion HTML generale.
+        private static String convertHtmlToPlainText(String sHtmlText)
+        {
+                final StringBuilder sPlainText = new StringBuilder();
+                try {
+                        new ParserDelegator().parse(new StringReader(sHtmlText), new HTMLEditorKit.ParserCallback() {
+                                public void handleText(char[] data, int position)
+                                {
+                                        sPlainText.append(data);
+                                }
+
+                                public void handleSimpleTag(HTML.Tag tag, MutableAttributeSet attributes, int position)
+                                {
+                                        if (tag == HTML.Tag.BR)
+                                                appendLineBreak(sPlainText);
+                                }
+
+                                public void handleStartTag(HTML.Tag tag, MutableAttributeSet attributes, int position)
+                                {
+                                        if (tag == HTML.Tag.P || tag == HTML.Tag.DIV || tag == HTML.Tag.LI)
+                                                appendLineBreak(sPlainText);
+                                }
+
+                                public void handleEndTag(HTML.Tag tag, int position)
+                                {
+                                        if (tag == HTML.Tag.P || tag == HTML.Tag.DIV || tag == HTML.Tag.LI)
+                                                appendLineBreak(sPlainText);
+                                }
+                        }, true);
+                } catch (IOException e) {
+                        throw new IllegalArgumentException("Unable to parse HTML help text", e);
+                }
+                return sPlainText.toString().trim();
+        }
+
         /**
          * Parametrage de l'info-bulle d'un composant java avec le texte d'aide
          *
@@ -491,11 +542,15 @@ public abstract class GUIObject
          */
         public void setComponentHelpText(JComponent component)
         {
-                try {
-                        if (!getHelpText().equals(""))
-                                component.setToolTipText(getHelpText());
-                } catch (Exception e) {
-                }
+                String sToolTipText = getHelpText();
+                if (sToolTipText == null || sToolTipText.equals(""))
+                        return;
+
+                // Retirer le formatage HTML uniquement pour les elements de menu sur macOS.
+                if (component instanceof JMenuItem && System.getProperty("os.name").startsWith("Mac") &&
+                    sToolTipText.startsWith("<html>"))
+                        sToolTipText = convertHtmlToPlainText(sToolTipText);
+                component.setToolTipText(sToolTipText);
         }
 
         /**
