@@ -12,12 +12,6 @@ assignees: ''
   - [ ] Create a `prepare-release-x.y.z` branch based on the `main` (or `main-v10`) branch, then check it out
   - [ ] Update the `README.txt` and `WHATSNEW.txt` in the `packaging/common/khiops` directory
   - [ ] Update the [PDF documentation][pdf-docs]
-  - [ ] Update the technical repository [khiops-win-install-assets][win-install-assets]
-    - Update the versions of all assets that require an update, namely:
-      - Khiops PDF Docs
-      - Java JRE installer
-      - MS MPI installer
-  - [ ] Update the Windows assets tag/version in the Windows installer workflow (`pack-nsis.yml`)
   - [ ] Update the Khiops version to `x.y.z-(a|b|rc).w` in the `src/Learning/KWUtils/KWKhiopsVersion.h` header file
   - [ ] Create a PR from the `prepare-release-x.y.z` branch and have it reviewed
   - [ ] Once the PR is approved, merge it into the `main` branch
@@ -75,6 +69,5 @@ assignees: ''
 [khiops-releases]: https://github.com/KhiopsML/khiops/releases
 [manual-tests]: https://github.com/KhiopsML/khiops/wiki/Release-Process#manual-testing-procedure
 [pdf-docs]: https://github.com/khiopsml/khiops-pdf-docs
-[win-install-assets]: https://github.com/khiopsml/khiops-win-install-assets
 [win-installer-wf]: https://github.com/KhiopsML/khiops/actions/workflows/pack-nsis.yml
 <!-- release-issue-checklist:end -->
