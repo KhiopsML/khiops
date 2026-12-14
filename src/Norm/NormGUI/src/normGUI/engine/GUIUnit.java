@@ -37,7 +37,6 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -763,7 +762,7 @@ import javax.swing.UIManager;
                             !guiAction.getIdentifier().equals(Exit) && !guiAction.getIdentifier().equals(Refresh)) {
                                 JMenuItem menuItem = new JMenuItem(guiAction.getLabel());
                                 menuItem.setActionCommand(guiAction.getIdentifier());
-                                menuItem.setAccelerator(KeyStroke.getKeyStroke(guiAction.getAccelKey()));
+                                menuItem.setAccelerator(guiAction.getMenuAccelerator());
                                 if (guiAction.getShortCut() != ' ')
                                         menuItem.setMnemonic((int)guiAction.getShortCut());
                                 guiAction.setComponentHelpText(menuItem);
@@ -816,7 +815,7 @@ import javax.swing.UIManager;
                             !guiAction.getIdentifier().equals(Exit) && !guiAction.getIdentifier().equals(Refresh)) {
                                 JMenuItem menuItem = new JMenuItem(guiAction.getLabel());
                                 menuItem.setActionCommand(guiAction.getIdentifier());
-                                menuItem.setAccelerator(KeyStroke.getKeyStroke(guiAction.getAccelKey()));
+                                menuItem.setAccelerator(guiAction.getMenuAccelerator());
                                 if (guiAction.getShortCut() != ' ')
                                         menuItem.setMnemonic((int)guiAction.getShortCut());
                                 guiAction.setComponentHelpText(menuItem);

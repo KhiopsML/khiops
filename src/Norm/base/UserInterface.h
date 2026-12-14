@@ -1765,7 +1765,9 @@ public:
 	/*! La cle est un code touche precede d'un ou plusieurs modifieurs
 	(choisis parmi shift | control | ctrl | meta | alt | button1 | button2 | button3)
 	Le code touche peut etre etre un code special (INSERT, DELETE...)
-	Exemples: control A, shift alt DELETE */
+	Exemples: control A, shift alt DELETE
+	En mode graphique sur macOS, control et ctrl sont remplaces par Command dans les raccourcis de menu.
+	Il n'est donc pas possible de definir un raccourci de menu utilisant Control sur macOS. */
 	void SetAccelKey(const ALString& sValue);
 	const ALString& GetAccelKey() const;
 
