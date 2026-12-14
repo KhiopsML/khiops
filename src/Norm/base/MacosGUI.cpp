@@ -15,6 +15,7 @@
 #include <thread>
 #include <unistd.h>
 
+// Les fonctions de ce namespace anonyme encapsulent les appels a l'API Objective-C depuis ce fichier C++.
 namespace
 {
 // Indicateur partage entre le thread principal et le thread secondaire
@@ -22,32 +23,233 @@ namespace
 // Le type atomique evite une course de donnees lors des lectures et ecritures concurrentes.
 std::atomic<bool> bGUIEventLoopRunning(false);
 
+// Transmettre la demande de fermeture a l'interface Java sans terminer directement le processus.
+void MacosRequestApplicationQuit(id self, SEL selector, id sender)
+{
+	JNIEnv* env;
+	jclass guiUnitClass;
+	jmethodID quitMethod;
+
+	(void)self;
+	(void)selector;
+	(void)sender;
+	env = UIObject::GraphicGetJNIEnv();
+	if (env == NULL)
+		return;
+	guiUnitClass = UIObject::GraphicGetGUIUnitID();
+	if (guiUnitClass == NULL)
+		return;
+	quitMethod = UIObject::GraphicGetStaticMethodID(guiUnitClass, "GUIUnit", "requestApplicationQuit", "()V");
+	if (quitMethod != NULL)
+	{
+		env->CallStaticVoidMethod(guiUnitClass, quitMethod);
+		if (env->ExceptionCheck())
+		{
+			UIObject::DisplayJavaException(env);
+			Global::AddError("Java", "GUIUnit", "Unable to request application quit");
+		}
+	}
+	env->DeleteLocalRef(guiUnitClass);
+}
+
+// Appeler une methode Objective-C sans argument et recuperer son resultat.
+id MacosSendObjectMessage(id receiver, const char* sSelectorName)
+{
+	return ((id (*)(id, SEL))objc_msgSend)(receiver, sel_registerName(sSelectorName));
+}
+
+// Appeler une methode Objective-C avec un objet et recuperer son resultat.
+id MacosSendObjectMessageWithObject(id receiver, const char* sSelectorName, id argument)
+{
+	return ((id (*)(id, SEL, id))objc_msgSend)(receiver, sel_registerName(sSelectorName), argument);
+}
+
+// Appeler une methode Objective-C sans argument et recuperer son resultat booleen.
+BOOL MacosSendBooleanMessage(id receiver, const char* sSelectorName)
+{
+	return ((BOOL (*)(id, SEL))objc_msgSend)(receiver, sel_registerName(sSelectorName));
+}
+
+// Verifier si un objet repond a une methode Objective-C.
+BOOL MacosRespondsToSelector(id receiver, const char* sSelectorName)
+{
+	return ((BOOL (*)(id, SEL, SEL))objc_msgSend)(receiver, sel_registerName("respondsToSelector:"),
+						      sel_registerName(sSelectorName));
+}
+
+// Appeler une methode Objective-C sans argument et sans resultat.
+void MacosSendVoidMessage(id receiver, const char* sSelectorName)
+{
+	((void (*)(id, SEL))objc_msgSend)(receiver, sel_registerName(sSelectorName));
+}
+
+// Appeler une methode Objective-C avec un objet et sans resultat.
+void MacosSendVoidMessageWithObject(id receiver, const char* sSelectorName, id argument)
+{
+	((void (*)(id, SEL, id))objc_msgSend)(receiver, sel_registerName(sSelectorName), argument);
+}
+
+// Appeler une methode Objective-C avec un entier long et sans resultat.
+void MacosSendVoidMessageWithLong(id receiver, const char* sSelectorName, long lArgument)
+{
+	((void (*)(id, SEL, long))objc_msgSend)(receiver, sel_registerName(sSelectorName), lArgument);
+}
+
+// Appeler une methode Objective-C avec un booleen et sans resultat.
+void MacosSendVoidMessageWithBoolean(id receiver, const char* sSelectorName, BOOL bArgument)
+{
+	((void (*)(id, SEL, BOOL))objc_msgSend)(receiver, sel_registerName(sSelectorName), bArgument);
+}
+
+// Enregistrer un observateur de notification pour toutes les instances.
+id MacosAddNotificationObserver(id notificationCenter, id notificationName, void (^notificationHandler)(id))
+{
+	return ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
+	    notificationCenter, sel_registerName("addObserverForName:object:queue:usingBlock:"), notificationName, nil,
+	    nil, notificationHandler);
+}
+
+// Creer une chaine NSString a partir d'une chaine UTF-8.
+id MacosCreateString(const char* sValue)
+{
+	return ((id (*)(id, SEL, const char*))objc_msgSend)((id)objc_getClass("NSString"),
+							    sel_registerName("stringWithUTF8String:"), sValue);
+}
+
+// Creer le nom d'une application a partir d'un prefixe et du nom du bundle.
+id MacosCreateApplicationMenuTitle(const char* sPrefix, id applicationName)
+{
+	return MacosSendObjectMessageWithObject(MacosCreateString(sPrefix),
+						"stringByAppendingString:", applicationName);
+}
+
+// Ajouter une commande au menu en configurant sa cible et son raccourci optionnel.
+void MacosAddMenuItem(id menu, id title, const char* sAction, id keyEquivalent, id target, unsigned long lModifierMask)
+{
+	id menuItem;
+
+	menuItem = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(
+	    menu, sel_registerName("addItemWithTitle:action:keyEquivalent:"), title, sel_registerName(sAction),
+	    keyEquivalent);
+	if (target != nil)
+		((void (*)(id, SEL, id))objc_msgSend)(menuItem, sel_registerName("setTarget:"), target);
+	if (lModifierMask != 0)
+		((void (*)(id, SEL, unsigned long))objc_msgSend)(
+		    menuItem, sel_registerName("setKeyEquivalentModifierMask:"), lModifierMask);
+}
+
+// Ajouter un separateur au menu.
+void MacosAddMenuSeparator(id menu)
+{
+	id separator;
+
+	separator = MacosSendObjectMessage((id)objc_getClass("NSMenuItem"), "separatorItem");
+	((void (*)(id, SEL, id))objc_msgSend)(menu, sel_registerName("addItem:"), separator);
+}
+
+// Recuperer le nom affiche de l'application avec des replis pour les executables lances depuis Resources.
+id MacosGetApplicationName()
+{
+	id bundle;
+	id nameKey;
+	id applicationName;
+	id runningApplication;
+	id processInfo;
+
+	bundle = MacosSendObjectMessage((id)objc_getClass("NSBundle"), "mainBundle");
+	nameKey = MacosCreateString("CFBundleName");
+	applicationName = MacosSendObjectMessageWithObject(bundle, "objectForInfoDictionaryKey:", nameKey);
+	if (applicationName == nil)
+	{
+		// L'executable peut etre situe dans Resources plutot que dans Contents/MacOS.
+		runningApplication =
+		    MacosSendObjectMessage((id)objc_getClass("NSRunningApplication"), "currentApplication");
+		applicationName = MacosSendObjectMessage(runningApplication, "localizedName");
+	}
+	if (applicationName == nil)
+	{
+		processInfo = MacosSendObjectMessage((id)objc_getClass("NSProcessInfo"), "processInfo");
+		applicationName = MacosSendObjectMessage(processInfo, "processName");
+	}
+	return applicationName;
+}
+
+// Creer la cible Objective-C qui transmet la commande Quit a l'interface Java.
+Class MacosGetApplicationMenuTargetClass()
+{
+	Class targetClass;
+
+	targetClass = objc_getClass("KhiopsApplicationMenuTarget");
+	if (targetClass == Nil)
+	{
+		targetClass =
+		    objc_allocateClassPair((Class)objc_getClass("NSObject"), "KhiopsApplicationMenuTarget", 0);
+		if (targetClass == Nil or
+		    not class_addMethod(object_getClass((id)targetClass), sel_registerName("requestApplicationQuit:"),
+					(IMP)MacosRequestApplicationQuit, "v@:@"))
+		{
+			if (targetClass != Nil)
+				objc_disposeClassPair(targetClass);
+			Global::AddError("GUI", "macOS", "Unable to create application menu target");
+			return Nil;
+		}
+		objc_registerClassPair(targetClass);
+	}
+	return targetClass;
+}
+
+// Ajouter les actions standard du menu application avec leurs raccourcis.
+// Masquer : Cmd+H, Masquer les autres : Option+Cmd+H, Afficher tout : aucun, Quitter : Cmd+Q.
+void MacosPopulateApplicationMenu(id appMenu)
+{
+	id applicationName;
+	id target;
+	id hideKey;
+	id emptyKey;
+	unsigned long lHideOthersModifierMask;
+
+	target = (id)MacosGetApplicationMenuTargetClass();
+	if (target == nil)
+		return;
+
+	applicationName = MacosGetApplicationName();
+	hideKey = MacosCreateString("h");
+	emptyKey = MacosCreateString("");
+	lHideOthersModifierMask = (1UL << 20) | (1UL << 19);
+
+	// Les cibles nil utilisent la chaine des repondeurs AppKit pour les actions systeme.
+	MacosAddMenuItem(appMenu, MacosCreateApplicationMenuTitle("Hide ", applicationName), "hide:", hideKey, nil, 0);
+	MacosAddMenuItem(appMenu, MacosCreateString("Hide Others"), "hideOtherApplications:", hideKey, nil,
+			 lHideOthersModifierMask);
+	MacosAddMenuItem(appMenu, MacosCreateString("Show All"), "unhideAllApplications:", emptyKey, nil, 0);
+	MacosAddMenuSeparator(appMenu);
+	MacosAddMenuItem(appMenu, MacosCreateApplicationMenuTitle("Quit ", applicationName),
+			 "requestApplicationQuit:", MacosCreateString("q"), target, 0);
+}
+
 // Activer l'application et sa fenetre sur la file principale apres la mise a jour AppKit.
 void MacosActivateWindow(void* context)
 {
 	id window = (id)context;
 
 	// Ne pas rouvrir une fenetre fermee depuis la reception de la notification.
-	if (((BOOL (*)(id, SEL))objc_msgSend)(window, sel_registerName("isVisible")))
+	if (MacosSendBooleanMessage(window, "isVisible"))
 	{
-		id nsApp = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSApplication"),
-							   sel_registerName("sharedApplication"));
-		((void (*)(id, SEL, long))objc_msgSend)(nsApp, sel_registerName("setActivationPolicy:"), 0L);
+		id nsApp = MacosSendObjectMessage((id)objc_getClass("NSApplication"), "sharedApplication");
+		MacosSendVoidMessageWithLong(nsApp, "setActivationPolicy:", 0L);
 
 		// Preferer l'API macOS 14+, avec repli pour les versions anterieures.
-		if (((BOOL (*)(id, SEL, SEL))objc_msgSend)(nsApp, sel_registerName("respondsToSelector:"),
-							   sel_registerName("activate")))
-			((void (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("activate"));
+		if (MacosRespondsToSelector(nsApp, "activate"))
+			MacosSendVoidMessage(nsApp, "activate");
 		else
-			((void (*)(id, SEL, BOOL))objc_msgSend)(nsApp, sel_registerName("activateIgnoringOtherApps:"),
-								(BOOL)1);
+			MacosSendVoidMessageWithBoolean(nsApp, "activateIgnoringOtherApps:", (BOOL)1);
 
 		// L'activation de l'application ne garantit pas le focus clavier de sa fenetre.
-		((void (*)(id, SEL, id))objc_msgSend)(window, sel_registerName("makeKeyAndOrderFront:"), (id)nil);
+		MacosSendVoidMessageWithObject(window, "makeKeyAndOrderFront:", nil);
 	}
 
 	// Liberer la reference conservee avant la planification de cet appel.
-	((void (*)(id, SEL))objc_msgSend)(window, sel_registerName("release"));
+	MacosSendVoidMessage(window, "release");
 }
 } // namespace
 #endif
@@ -72,68 +274,55 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 		if (TaskProgression::GetManager() == NULL and not TaskProgression::IsStarted())
 			TaskProgression::SetManager(UITaskProgression::GetManager());
 
-		id notificationCenter = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSNotificationCenter"),
-									sel_registerName("defaultCenter"));
+		id notificationCenter =
+		    MacosSendObjectMessage((id)objc_getClass("NSNotificationCenter"), "defaultCenter");
 		__block id activationObserver = nil;
-		id nsApp = ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSApplication"),
-							   sel_registerName("sharedApplication"));
+		id nsApp = MacosSendObjectMessage((id)objc_getClass("NSApplication"), "sharedApplication");
 		if (nsApp)
 		{
 			// Forcer l'apparence Aqua pour un theme Light
-			id appearanceName = ((id (*)(id, SEL, const char*))objc_msgSend)(
-			    (id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"),
-			    "NSAppearanceNameAqua");
-			id aquaAppearance = ((id (*)(id, SEL, id))objc_msgSend)(
-			    (id)objc_getClass("NSAppearance"), sel_registerName("appearanceNamed:"), appearanceName);
+			id appearanceName = MacosCreateString("NSAppearanceNameAqua");
+			id aquaAppearance = MacosSendObjectMessageWithObject((id)objc_getClass("NSAppearance"),
+									     "appearanceNamed:", appearanceName);
 			if (aquaAppearance)
-				((void (*)(id, SEL, id))objc_msgSend)(nsApp, sel_registerName("setAppearance:"),
-								      aquaAppearance);
+				MacosSendVoidMessageWithObject(nsApp, "setAppearance:", aquaAppearance);
 
 			// NSApplicationActivationPolicyRegular = 0: icone Dock, focus normal
-			((void (*)(id, SEL, long))objc_msgSend)(nsApp, sel_registerName("setActivationPolicy:"), 0L);
+			MacosSendVoidMessageWithLong(nsApp, "setActivationPolicy:", 0L);
 
 			// Menu principal avec un menu application: AWT y insere les menus Java des fenetres
-			if (((id (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("mainMenu")) == nil)
+			if (MacosSendObjectMessage(nsApp, "mainMenu") == nil)
 			{
-				id mainMenu = ((id (*)(id, SEL))objc_msgSend)(
-				    ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSMenu"),
-								    sel_registerName("alloc")),
-				    sel_registerName("init"));
-				id appMenu = ((id (*)(id, SEL))objc_msgSend)(
-				    ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSMenu"),
-								    sel_registerName("alloc")),
-				    sel_registerName("init"));
-				id appMenuItem = ((id (*)(id, SEL))objc_msgSend)(
-				    ((id (*)(id, SEL))objc_msgSend)((id)objc_getClass("NSMenuItem"),
-								    sel_registerName("alloc")),
-				    sel_registerName("init"));
-				((void (*)(id, SEL, id))objc_msgSend)(appMenuItem, sel_registerName("setSubmenu:"),
-								      appMenu);
-				((void (*)(id, SEL, id))objc_msgSend)(mainMenu, sel_registerName("addItem:"),
-								      appMenuItem);
-				((void (*)(id, SEL, id))objc_msgSend)(nsApp, sel_registerName("setMainMenu:"),
-								      mainMenu);
+				id mainMenu = MacosSendObjectMessage(
+				    MacosSendObjectMessage((id)objc_getClass("NSMenu"), "alloc"), "init");
+				id appMenu = MacosSendObjectMessage(
+				    MacosSendObjectMessage((id)objc_getClass("NSMenu"), "alloc"), "init");
+				id appMenuItem = MacosSendObjectMessage(
+				    MacosSendObjectMessage((id)objc_getClass("NSMenuItem"), "alloc"), "init");
+				MacosSendVoidMessageWithObject(appMenuItem, "setSubmenu:", appMenu);
+				MacosSendVoidMessageWithObject(mainMenu, "addItem:", appMenuItem);
+				MacosPopulateApplicationMenu(appMenu);
+				MacosSendVoidMessageWithObject(nsApp, "setMainMenu:", mainMenu);
+				MacosSendVoidMessage(appMenuItem, "release");
+				MacosSendVoidMessage(appMenu, "release");
+				MacosSendVoidMessage(mainMenu, "release");
 			}
 
 			// L'initialisation AWT peut annuler l'activation demandee au lancement.
 			// Attendre une fenetre visible plutot que sa prise de focus, qui peut justement ne jamais arriver.
-			id notificationName = ((id (*)(id, SEL, const char*))objc_msgSend)(
-			    (id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"),
-			    "NSWindowDidUpdateNotification");
-			activationObserver = ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
-			    notificationCenter, sel_registerName("addObserverForName:object:queue:usingBlock:"),
-			    notificationName, nil, nil, ^(id notification) {
-			      id window = ((id (*)(id, SEL))objc_msgSend)(notification, sel_registerName("object"));
-			      if (not((BOOL (*)(id, SEL))objc_msgSend)(window, sel_registerName("isVisible")))
+			id notificationName = MacosCreateString("NSWindowDidUpdateNotification");
+			activationObserver =
+			    MacosAddNotificationObserver(notificationCenter, notificationName, ^(id notification) {
+			      id window = MacosSendObjectMessage(notification, "object");
+			      if (not MacosSendBooleanMessage(window, "isVisible"))
 				      return;
 
 			      // Activation unique: les rafraichissements suivants ne doivent pas reprendre le focus.
-			      ((void (*)(id, SEL, id))objc_msgSend)(
-				  notificationCenter, sel_registerName("removeObserver:"), activationObserver);
+			      MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", activationObserver);
 			      activationObserver = nil;
 
 			      // Conserver la fenetre jusqu'a l'appel differe, qui la liberera.
-			      ((id (*)(id, SEL))objc_msgSend)(window, sel_registerName("retain"));
+			      MacosSendObjectMessage(window, "retain");
 
 			      // Laisser AppKit terminer la mise a jour en cours avant de demander l'activation.
 			      dispatch_async_f(dispatch_get_main_queue(), window, MacosActivateWindow);
@@ -148,25 +337,23 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 			    function(context);
 			    if (nsApp)
 				    dispatch_async(dispatch_get_main_queue(), ^{
-				      ((void (*)(id, SEL, id))objc_msgSend)(nsApp, sel_registerName("stop:"), (id)nil);
+				      MacosSendVoidMessageWithObject(nsApp, "stop:", nil);
 				    });
 		    });
 
 		if (nsApp)
 		{
 			// Completer la sequence de lancement pour que l'activation soit reconnue par macOS
-			((void (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("finishLaunching"));
-			((void (*)(id, SEL, BOOL))objc_msgSend)(nsApp, sel_registerName("activateIgnoringOtherApps:"),
-								(BOOL)1);
+			MacosSendVoidMessage(nsApp, "finishLaunching");
+			MacosSendVoidMessageWithBoolean(nsApp, "activateIgnoringOtherApps:", (BOOL)1);
 			bGUIEventLoopRunning.store(true);
-			((void (*)(id, SEL))objc_msgSend)(nsApp, sel_registerName("run"));
+			MacosSendVoidMessage(nsApp, "run");
 			bGUIEventLoopRunning.store(false);
 		}
 
 		// Retirer l'observateur si la boucle se termine avant le premier affichage.
 		if (activationObserver != nil)
-			((void (*)(id, SEL, id))objc_msgSend)(notificationCenter, sel_registerName("removeObserver:"),
-							      activationObserver);
+			MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", activationObserver);
 		jniThread.join();
 	}
 	else

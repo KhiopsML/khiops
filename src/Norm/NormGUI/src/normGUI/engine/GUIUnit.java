@@ -319,6 +319,7 @@ import javax.swing.UIManager;
                                                 {
                                                         stopModal(guiAction);
                                                         bActionRunning = false;
+                                                        continueApplicationQuit();
                                                 }
                                         });
                                 }
@@ -1144,6 +1145,53 @@ import javax.swing.UIManager;
          */
         private static Stack<GUIUnit> openedGUIUnitsStack = new Stack<GUIUnit>();
 
+        private static boolean applicationQuitPending = false;
+        private static boolean applicationQuitClosing = false;
+
+        /**
+         * Demande native macOS : fermer successivement les fenetres par leur action de fermeture normale.
+         */
+        public static void requestApplicationQuit()
+        {
+                SwingUtilities.invokeLater(new Runnable() {
+                        public void run()
+                        {
+                                if (!applicationQuitPending) {
+                                        applicationQuitPending = true;
+                                        continueApplicationQuit();
+                                }
+                        }
+                });
+        }
+
+        private static void continueApplicationQuit()
+        {
+                if (!applicationQuitPending || applicationQuitClosing)
+                        return;
+
+                GUIUnit currentUnit;
+                synchronized (openedGUIUnitsStack) {
+                        if (openedGUIUnitsStack.empty()) {
+                                applicationQuitPending = false;
+                                return;
+                        }
+                        currentUnit = openedGUIUnitsStack.peek();
+                }
+
+                JFrame currentWindow = currentUnit.frame;
+                Window activeWindow = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+                if (currentWindow == null || !currentWindow.isShowing() ||
+                    currentWindow.getDefaultCloseOperation() == JFrame.DO_NOTHING_ON_CLOSE ||
+                    (activeWindow != null && activeWindow != currentWindow)) {
+                        applicationQuitPending = false;
+                        java.awt.Toolkit.getDefaultToolkit().beep();
+                        return;
+                }
+
+                applicationQuitClosing = true;
+                currentWindow.dispatchEvent(new WindowEvent(currentWindow, WindowEvent.WINDOW_CLOSING));
+        }
+
         /**
          * Verrou utilise sur les plateformes non-macOS (thread non-EDT) pour attendre la fermeture de la fenetre
          */
@@ -1277,6 +1325,15 @@ import javax.swing.UIManager;
                 assert (popedGUIUnit == this);
                 assert (frame != null);
                 frame = null;
+                if (openedGUIUnitsStack.empty()) {
+                        SwingUtilities.invokeLater(new Runnable() {
+                                public void run()
+                                {
+                                        applicationQuitPending = false;
+                                        applicationQuitClosing = false;
+                                }
+                        });
+                }
                 addTrace("Open stop");
         }
 
@@ -1707,6 +1764,7 @@ import javax.swing.UIManager;
                 // traitement des methodes precedentes
                 currentFrame.setIgnoreRepaint(false);
                 currentFrame.repaint();
+                applicationQuitClosing = false;
                 addTrace("stopModal " + guiAction.getIdentifier() + " (" + guiAction.getParameters() + ") stop");
         }
 
