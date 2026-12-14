@@ -16,16 +16,10 @@ It installs:
   - README.txt and WHATSNEW.txt (obtained from the sources at (../../common/khiops))
   - Third-party licenses in the `licenses/` directory
 
-
-## How to obtain the package assets
-All the package assets (installers, documentation, etc) are available at the
-[`khiops-win-install-assets`](https://github.com/KhiopsML/khiops-win-install-assets/releases/latest)
-repository.
-
 ## How to build the installer manually
 1) Install NSIS and make sure `makensis` it is available in the `%PATH%`.
 2) Position the local repo to the desired tag (ex: `git checkout 10.2.0-rc1`)
-3) Download and decompress the package assets to your machine, on `packaging\windows\nsis\assets`
+3) Prepare a Java runtime in `packaging\windows\nsis\assets\jre` and download the visualization installer and samples
 4) [Build Khiops in Release mode](https://github.com/KhiopsML/khiops/wiki/Building-Khiops), to build the binaries and the jars
 5) In a console, go to the `packaging/windows/nsis` directory and execute
 ```bat
