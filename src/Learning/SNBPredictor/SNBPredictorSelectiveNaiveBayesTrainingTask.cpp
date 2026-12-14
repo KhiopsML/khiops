@@ -207,6 +207,9 @@ boolean SNBPredictorSelectiveNaiveBayesTrainingTask::ComputeResourceRequirements
 {
 	const boolean bTrace = false;
 	const int nAbsoluteMaxSlaveProcessNumber = 10000;
+	ALString sSlaveProcessNumber;
+	char* sEnd;
+	long lSlaveProcessNumber;
 	int nMaxSlaveProcessNumber;
 	int nMaxSliceNumber;
 	longint lSharedMinMemory;
@@ -225,8 +228,25 @@ boolean SNBPredictorSelectiveNaiveBayesTrainingTask::ComputeResourceRequirements
 	if (bTrace)
 		cout << "Tracing resource estimations\n";
 
-	// Estimation du nombre optimal de processus esclaves pour l'apprentissage
-	nMaxSlaveProcessNumber = ComputeMaxSlaveProcessNumber(nAbsoluteMaxSlaveProcessNumber);
+	// Nombre de processus impose par l'environnement ou estime pour l'apprentissage
+	sSlaveProcessNumber = p_getenv("KhiopsSlaveProcNumberSNB");
+
+	// Distinguer une valeur vide d'une variable non definie
+	if (sSlaveProcessNumber == "" and getenv("KhiopsSlaveProcNumberSNB") == NULL)
+		nMaxSlaveProcessNumber = ComputeMaxSlaveProcessNumber(nAbsoluteMaxSlaveProcessNumber);
+	else
+	{
+		errno = 0;
+		lSlaveProcessNumber = strtol(sSlaveProcessNumber, &sEnd, 10);
+		if (sEnd == (const char*)sSlaveProcessNumber or *sEnd != '\0' or errno == ERANGE or
+		    lSlaveProcessNumber < 1 or lSlaveProcessNumber >= INT_MAX)
+		{
+			AddError("Environment variable KhiopsSlaveProcNumberSNB must be a positive integer");
+			return false;
+		}
+		nMaxSlaveProcessNumber = StringToInt(sSlaveProcessNumber);
+		cout << "Max slave process number set to " << nMaxSlaveProcessNumber << endl;
+	}
 
 	// Estimation du nombre minimal de slices
 	nMaxSliceNumber = ComputeMaxSliceNumber();
@@ -861,10 +881,21 @@ longint SNBPredictorSelectiveNaiveBayesTrainingTask::ComputeSlaveNecessaryDisk()
 boolean SNBPredictorSelectiveNaiveBayesTrainingTask::MasterInitialize()
 {
 	boolean bOk = true;
+	ALString sBoostMode;
 
 	// Activation du mode boost
 	// Amelioration faible en pratique, de l'ordre de 10% dans les cas favorables
-	SetBoostMode(true);
+	sBoostMode = p_getenv("KhiopsBoostSNB");
+	sBoostMode.MakeLower();
+	if (sBoostMode == "false")
+	{
+		SetBoostMode(false);
+		cout << "Boost mode disabled" << endl;
+	}
+	else
+	{
+		SetBoostMode(true);
+	}
 
 	// Initialisation du SNBDataTableBinarySliceSet du maitre
 	bOk = MasterInitializeDataTableBinarySliceSet();
