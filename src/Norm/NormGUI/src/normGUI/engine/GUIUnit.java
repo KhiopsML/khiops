@@ -1181,12 +1181,13 @@ import javax.swing.UIManager;
                 JFrame currentWindow = currentUnit.frame;
                 Window activeWindow = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
                 if (currentWindow == null || !currentWindow.isShowing() ||
-                    currentWindow.getDefaultCloseOperation() == JFrame.DO_NOTHING_ON_CLOSE ||
                     (activeWindow != null && activeWindow != currentWindow)) {
                         applicationQuitPending = false;
                         java.awt.Toolkit.getDefaultToolkit().beep();
                         return;
                 }
+                if (currentWindow.getDefaultCloseOperation() == JFrame.DO_NOTHING_ON_CLOSE)
+                        return;
 
                 applicationQuitClosing = true;
                 currentWindow.dispatchEvent(new WindowEvent(currentWindow, WindowEvent.WINDOW_CLOSING));
