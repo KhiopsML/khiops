@@ -110,13 +110,16 @@ jobs:
           echo "Downloaded files: $(ls *)"
           echo "KHIOPS_VIZ_FILENAME=$(ls *)" >> "$GITHUB_ENV"
       - name: Download samples
-        shell: bash
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh --repo https://github.com/KhiopsML/khiops-samples release download $SAMPLES_VERSION
-          unzip khiops-samples* -d samples
-          ls samples
+          gh --repo https://github.com/KhiopsML/khiops-samples release download "$env:SAMPLES_VERSION" --pattern 'khiops-samples*.zip'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to download samples"
+          }
+          Expand-Archive -Path 'khiops-samples*.zip' -DestinationPath samples
+          Get-ChildItem samples
       - name: Build the Khiops Binaries
         uses: $/.github/actions/build-khiops
         with:
