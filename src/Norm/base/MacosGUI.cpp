@@ -23,6 +23,9 @@ namespace
 // Le type atomique evite une course de donnees lors des lectures et ecritures concurrentes.
 std::atomic<bool> bGUIEventLoopRunning(false);
 
+// Reference au delegue AppKit qui redirige la fermeture vers l'interface Java.
+id applicationTerminationDelegate = nil;
+
 // Transmettre la demande de fermeture a l'interface Java sans terminer directement le processus.
 void MacosRequestApplicationQuit(id self, SEL selector, id sender)
 {
@@ -50,6 +53,15 @@ void MacosRequestApplicationQuit(id self, SEL selector, id sender)
 		}
 	}
 	env->DeleteLocalRef(guiUnitClass);
+}
+
+// Intercepter la demande de terminaison AppKit et laisser Java fermer ses fenetres normalement.
+long MacosHandleApplicationShouldTerminate(id self, SEL selector, id sender)
+{
+	MacosRequestApplicationQuit(self, selector, sender);
+
+	// NSTerminateCancel maintient la boucle AppKit active pendant la fermeture Java.
+	return 0;
 }
 
 // Appeler une methode Objective-C sans argument et recuperer son resultat.
@@ -99,6 +111,94 @@ void MacosSendVoidMessageWithLong(id receiver, const char* sSelectorName, long l
 void MacosSendVoidMessageWithBoolean(id receiver, const char* sSelectorName, BOOL bArgument)
 {
 	((void (*)(id, SEL, BOOL))objc_msgSend)(receiver, sel_registerName(sSelectorName), bArgument);
+}
+
+// Creer une sous-classe du delegue courant sans modifier ses autres callbacks AWT.
+Class MacosGetApplicationTerminationDelegateClass(Class superClass)
+{
+	Class delegateClass;
+	SEL terminateSelector;
+
+	if (superClass == Nil)
+	{
+		Global::AddError("GUI", "macOS", "Unable to find application delegate superclass");
+		return Nil;
+	}
+
+	// Reutiliser une classe deja creee ou preparer une sous-classe du delegue courant.
+	delegateClass = objc_getClass("KhiopsApplicationTerminationDelegate");
+	if (delegateClass == Nil)
+	{
+		delegateClass = objc_allocateClassPair(superClass, "KhiopsApplicationTerminationDelegate", 0);
+		if (delegateClass == Nil)
+		{
+			Global::AddError("GUI", "macOS", "Unable to create application termination delegate");
+			return Nil;
+		}
+
+		terminateSelector = sel_registerName("applicationShouldTerminate:");
+		if (not class_addMethod(delegateClass, terminateSelector, (IMP)MacosHandleApplicationShouldTerminate,
+					"q@:@"))
+		{
+			objc_disposeClassPair(delegateClass);
+			Global::AddError("GUI", "macOS", "Unable to add application termination handler");
+			return Nil;
+		}
+		objc_registerClassPair(delegateClass);
+	}
+	else if (class_getSuperclass(delegateClass) != superClass)
+	{
+		Global::AddError("GUI", "macOS", "Unexpected application termination delegate class");
+		return Nil;
+	}
+	return delegateClass;
+}
+
+// Installer l'interception apres que AWT a installe son delegue et affiche une fenetre.
+void MacosInstallApplicationTerminationHandler(id nsApp)
+{
+	id originalDelegate;
+	Class originalDelegateClass;
+	Class delegateClass;
+	Class previousDelegateClass;
+
+	if (nsApp == nil or applicationTerminationDelegate != nil)
+		return;
+
+	// Recuperer le delegue courant pour conserver les callbacks AWT existants.
+	originalDelegate = MacosSendObjectMessage(nsApp, "delegate");
+	if (originalDelegate == nil)
+		originalDelegateClass = (Class)objc_getClass("NSObject");
+	else
+		originalDelegateClass = object_getClass(originalDelegate);
+	delegateClass = MacosGetApplicationTerminationDelegateClass(originalDelegateClass);
+	if (delegateClass == Nil)
+		return;
+
+	// Etendre le delegue AWT ou creer un delegue minimal si aucun n'est defini.
+	if (originalDelegate == nil)
+	{
+		applicationTerminationDelegate =
+		    MacosSendObjectMessage(MacosSendObjectMessage((id)delegateClass, "alloc"), "init");
+		if (applicationTerminationDelegate == nil)
+		{
+			Global::AddError("GUI", "macOS", "Unable to instantiate application termination delegate");
+			return;
+		}
+	}
+	else
+	{
+		previousDelegateClass = object_setClass(originalDelegate, delegateClass);
+		if (previousDelegateClass != originalDelegateClass)
+		{
+			Global::AddError("GUI", "macOS", "Unable to extend application delegate");
+			return;
+		}
+		applicationTerminationDelegate = MacosSendObjectMessage(originalDelegate, "retain");
+	}
+
+	// Installer le delegue qui intercepte uniquement la demande de terminaison.
+	MacosSendVoidMessageWithObject(nsApp, "setDelegate:", applicationTerminationDelegate);
 }
 
 // Enregistrer un observateur de notification pour toutes les instances.
@@ -316,6 +416,9 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 			      id window = MacosSendObjectMessage(notification, "object");
 			      if (not MacosSendBooleanMessage(window, "isVisible"))
 				      return;
+
+			      // Intercepter les demandes de fermeture du Dock avant la sortie de la boucle AppKit.
+			      MacosInstallApplicationTerminationHandler(nsApp);
 
 			      // Activation unique: les rafraichissements suivants ne doivent pas reprendre le focus.
 			      MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", activationObserver);
