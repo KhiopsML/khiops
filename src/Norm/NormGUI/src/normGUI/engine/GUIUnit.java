@@ -37,6 +37,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -1436,6 +1437,20 @@ import javax.swing.UIManager;
                         }
                 };
                 frame.addWindowListener(windowClosingListener);
+
+                // Sur macOS, Command-W suit le meme chemin que la fermeture de la fenetre.
+                if (System.getProperty("os.name").startsWith("Mac")) {
+                        final JFrame window = frame;
+                        frame.getRootPane().registerKeyboardAction(new ActionListener() {
+                                public void actionPerformed(ActionEvent event)
+                                {
+                                        if (window.isShowing() && window.isEnabled() &&
+                                            window.getDefaultCloseOperation() != JFrame.DO_NOTHING_ON_CLOSE)
+                                                window.dispatchEvent(
+                                                  new WindowEvent(window, WindowEvent.WINDOW_CLOSING));
+                                }
+                        }, KeyStroke.getKeyStroke("meta W"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+                }
 
                 // Position de la fenetre par rapport a la fenetre parente si elle est est cree
                 // par GUIUnit, au centre de l'ecran sinon
