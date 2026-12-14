@@ -20,6 +20,8 @@ permissions:
 defaults:
   run:
     shell: bash
+env:
+  BUNDLED_JAVA_VERSION: 21.0.13.1+2
 jobs:
   visualization-release:
     name: Select Visualization release
@@ -57,11 +59,11 @@ jobs:
         uses: $/.github/actions/check-tag-version
       - name: Install build dependencies
         run: brew install cmake ninja open-mpi
-      - name: Set up Java 11
+      - name: Set up Java 21
         uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: ${{ env.BUNDLED_JAVA_VERSION }}
       - name: Create bundled Java runtime
         run: |
           jlink \
@@ -130,7 +132,7 @@ jobs:
         env:
           KHIOPS_CODESIGN_IDENTITY: ${{ env.KHIOPS_SIGNING_IDENTITY }}
         run: |
-          # Target Java 11 so the JARs run with the bundled JRE.
+          # Keep the JARs compatible with Java 11.
           cmake --preset macos-clang-release -B build/macos-app \
             -D MPI=ON -D TESTING=OFF -D BUILD_JARS=ON \
             -D CMAKE_JAVA_COMPILE_FLAGS="--release;11" -D KHIOPS_MACOS_APP=ON \

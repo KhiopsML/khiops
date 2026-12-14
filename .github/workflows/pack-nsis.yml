@@ -34,6 +34,7 @@ env:
   CERTIFICATE: Cert_Khiops
   SAMPLES_VERSION: 11.0.0
   NSIS_VERSION: 3.11
+  BUNDLED_JAVA_VERSION: 21.0.13.1+2
 jobs:
   build:
     outputs:
@@ -74,7 +75,7 @@ jobs:
         uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: ${{ env.BUNDLED_JAVA_VERSION }}
       - name: Put the package version on the environment and output
         id: get-version
         shell: bash
