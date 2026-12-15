@@ -47,7 +47,7 @@ public class GUIFileDirectoryChooser extends GUIObject
         {
                 File currentDirectory = globalFileChooser.getCurrentDirectory();
 
-                if (isUnix()) {
+                if (GUIManager.isLinux()) {
                         // Il y a un bug incomprehensible sur Linux :
                         // on n'arrive pas a initialiser le JFileChooser correctement entre 2 appels
                         // et seul le premier appel fonctionne a partir du deuxieme appel, le fichier
@@ -296,31 +296,5 @@ public class GUIFileDirectoryChooser extends GUIObject
                         // Enregistrement de la commande de sortie dans le scenartio
                         guiFileChooserCard.writeOutputUnitActionCommand("Exit");
                 }
-        }
-
-        /**
-         * Variable memorisant l'OS
-         */
-        private static String OS = null;
-
-        /**
-         * Memorisation de l'OS
-         */
-        private static String getOsName()
-        {
-                if (OS == null) {
-                        OS = System.getProperty("os.name");
-                }
-                return OS;
-        }
-
-        public static boolean isWindows() { return getOsName().startsWith("Windows"); }
-
-        public static boolean isMac() { return (getOsName().indexOf("mac") >= 0); }
-
-        public static boolean isUnix()
-        {
-                return (getOsName().indexOf("nix") >= 0 || getOsName().indexOf("nux") >= 0 ||
-                        getOsName().indexOf("aix") > 0);
         }
 }

@@ -148,8 +148,8 @@ public:
 
 	// Libelle associe a l'objet d'interface
 	// Le libelle peut potrentiellement etre formate, entre des balises <html>
-	/*! (titre d'une fenetre, d'un groupbox,
-	 libelle d'une donnee elementaire, d'une action...)*/
+	// (titre d'une fenetre, d'un groupbox,
+	// libelle d'une donnee elementaire, d'une action...)
 	void SetLabel(const ALString& sValue);
 	const ALString& GetLabel() const;
 
@@ -157,23 +157,23 @@ public:
 	const ALString GetUnformattedLabel() const;
 
 	// Visibilite d'un composant (defaut: true)
-	/*! Un composant non visible (action ou donnee n'apparait pas
-	a l'interface, mais est utilisable par programme)*/
+	// Un composant non visible (action ou donnee n'apparait pas
+	// a l'interface, mais est utilisable par programme)
 	void SetVisible(boolean bValue);
 	//
 	boolean GetVisible() const;
 
 	// Texte d'aide utilisateur sur un composant
-	/*! Le texte peut contenir des retours a la ligne ('\n')*/
+	// Le texte peut contenir des retours a la ligne ('\n')
 	void SetHelpText(const ALString& sValue);
 	//
 	const ALString& GetHelpText() const;
 
 	// Style d'un composant (aucun par defaut)
-	/*! Le style permet d'influer sur le choix de representation du
-	 composant par l'interface.
-	 Les valeurs possibles sont donnees dans les sous-classes gerant les styles.
-	 Un style vide revient au choix du style par defaut*/
+	// Le style permet d'influer sur le choix de representation du
+	// composant par l'interface.
+	// Les valeurs possibles sont donnees dans les sous-classes gerant les styles.
+	// Un style vide revient au choix du style par defaut
 	void SetStyle(const ALString& sValue);
 	const ALString& GetStyle() const;
 
@@ -1762,10 +1762,12 @@ public:
 	ActionMethod GetActionMethod() const;
 
 	// Cle d'acceleration pour lancer une commande
-	/*! La cle est un code touche precede d'un ou plusieurs modifieurs
-	(choisis parmi shift | control | ctrl | meta | alt | button1 | button2 | button3)
-	Le code touche peut etre etre un code special (INSERT, DELETE...)
-	Exemples: control A, shift alt DELETE */
+	// La cle est un code touche precede d'un ou plusieurs modifieurs
+	// (choisis parmi shift | control | ctrl | meta | alt | button1 | button2 | button3)
+	// Le code touche peut etre etre un code special (INSERT, DELETE...)
+	// Exemples: control A, shift alt DELETE
+	// En mode graphique sur macOS, control et ctrl sont remplaces par Command dans les raccourcis de menu.
+	// Il n'est donc pas possible de definir un raccourci de menu utilisant Control sur macOS.
 	void SetAccelKey(const ALString& sValue);
 	const ALString& GetAccelKey() const;
 

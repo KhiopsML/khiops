@@ -22,7 +22,6 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 import javax.swing.event.ChangeEvent;
@@ -72,7 +71,7 @@ public class GUICardTabbedPanes extends GUICard implements ChangeListener, Focus
                             !guiAction.getIdentifier().equals(Exit) && !guiAction.getIdentifier().equals(Refresh)) {
                                 JMenuItem menuItem = new JMenuItem(guiAction.getLabel());
                                 menuItem.setActionCommand(guiAction.getIdentifier());
-                                menuItem.setAccelerator(KeyStroke.getKeyStroke(guiAction.getAccelKey()));
+                                menuItem.setAccelerator(guiAction.getMenuAccelerator());
                                 if (guiAction.getShortCut() != ' ')
                                         menuItem.setMnemonic((int)guiAction.getShortCut());
                                 guiAction.setComponentHelpText(menuItem);

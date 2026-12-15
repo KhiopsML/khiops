@@ -8,6 +8,7 @@ import java.awt.Font;
 import java.awt.Insets;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 
 /**
@@ -72,6 +73,20 @@ public class GUIAction extends GUIObject
          * @return La cle d'acceleration
          */
         public String getAccelKey() { return sAccelKey; }
+
+        /**
+         * Renvoie le raccourci de menu adapte a la plateforme
+         */
+        public KeyStroke getMenuAccelerator()
+        {
+                String accelKey = sAccelKey;
+
+                // Utiliser Command au lieu de Control pour les raccourcis sur macOS.
+                // Il n'est donc pas possible de definir un raccourci de menu utilisant Control sur macOS.
+                if (accelKey != null && GUIManager.isMacOs())
+                        accelKey = accelKey.replaceAll("(^|\\s)(control|ctrl)(?=\\s)", "$1meta");
+                return KeyStroke.getKeyStroke(accelKey);
+        }
 
         /**
          * Modifie de la cle d'acceleration

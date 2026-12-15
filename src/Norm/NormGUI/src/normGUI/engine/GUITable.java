@@ -127,7 +127,7 @@ public class GUITable extends JTable
                                     !action.getIdentifier().equals(GUIUnit.Refresh)) {
                                         JMenuItem menuItem = new JMenuItem(action.getLabel());
                                         menuItem.setActionCommand(action.getIdentifier());
-                                        menuItem.setAccelerator(KeyStroke.getKeyStroke(action.getAccelKey()));
+                                        menuItem.setAccelerator(action.getMenuAccelerator());
                                         if (action.getShortCut() != ' ')
                                                 menuItem.setMnemonic((int)action.getShortCut());
                                         action.setComponentHelpText(menuItem);

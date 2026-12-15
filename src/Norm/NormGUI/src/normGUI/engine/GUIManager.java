@@ -71,7 +71,7 @@ public class GUIManager
                                                 }
                                         }
 
-                                        if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac")) {
+                                        if (isMacOs()) {
                                                 // Sur macOS, les surfaces transparentes utilisent le rendu en niveaux
                                                 // de gris: les metriques doivent utiliser le meme anticrenelage.
                                                 UIManager.put(RenderingHints.KEY_TEXT_ANTIALIASING,
@@ -232,4 +232,19 @@ public class GUIManager
          * Indique si le GUIManager a ete initialise
          */
         private static boolean isInitialized = false;
+
+        /**
+         * Indique si la plateforme est macOS
+         */
+        public static boolean isMacOs() { return System.getProperty("os.name").startsWith("Mac"); }
+
+        /**
+         * Indique si la plateforme est Linux
+         */
+        public static boolean isLinux() { return System.getProperty("os.name").startsWith("Linux"); }
+
+        /**
+         * Indique si la plateforme est Windows
+         */
+        public static boolean isWindows() { return System.getProperty("os.name").startsWith("Windows"); }
 }
