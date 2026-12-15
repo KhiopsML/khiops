@@ -1323,7 +1323,7 @@ import javax.swing.UIManager;
                 GridBagLayout gridbag = new GridBagLayout();
                 GridBagConstraints constraints = new GridBagConstraints();
                 constraints.fill = GridBagConstraints.BOTH;
-                constraints.insets = new Insets(3, 3, 3, 3);
+                constraints.insets = new Insets(1, 3, 1, 3);
 
                 // On cree le panel central dans un scrollpane qu'on ajoute a la fanetre
                 centerPanel = new JPanel(gridbag);

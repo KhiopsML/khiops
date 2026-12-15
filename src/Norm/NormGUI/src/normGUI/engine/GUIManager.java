@@ -90,7 +90,7 @@ public class GUIManager
                                 }
 
                                 // Marge interne des champs texte et des zones de texte
-                                Insets margin = new Insets(6, 10, 6, 10);
+                                Insets margin = new Insets(4, 5, 4, 5);
                                 UIManager.put("TextArea.margin", margin);
                                 UIManager.put("TextField.margin", margin);
 
