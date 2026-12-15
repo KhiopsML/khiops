@@ -83,7 +83,7 @@ public class GUIAction extends GUIObject
 
                 // Utiliser Command au lieu de Control pour les raccourcis sur macOS.
                 // Il n'est donc pas possible de definir un raccourci de menu utilisant Control sur macOS.
-                if (accelKey != null && System.getProperty("os.name").startsWith("Mac"))
+                if (accelKey != null && GUIManager.isMacOs())
                         accelKey = accelKey.replaceAll("(^|\\s)(control|ctrl)(?=\\s)", "$1meta");
                 return KeyStroke.getKeyStroke(accelKey);
         }

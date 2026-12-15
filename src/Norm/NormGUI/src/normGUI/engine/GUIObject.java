@@ -491,7 +491,8 @@ public abstract class GUIObject
          */
         public void setHelpText(String sValue) { sHelpText = sValue; }
 
-        private static void appendLineBreak(StringBuilder sText)
+        // Separe les elements HTML sans ajouter de saut de ligne initial ou consecutif.
+        private static void macAppendLineBreak(StringBuilder sText)
         {
                 if (sText.length() > 0 && sText.charAt(sText.length() - 1) != '\n')
                         sText.append('\n');
@@ -501,7 +502,7 @@ public abstract class GUIObject
         // ou conserve le HTML fourni explicitement. Les menus natifs macOS affichent ces balises litteralement.
         // Extraire le texte pour ces menus, avec des separations de lignes pour les balises br, p, div et li.
         // Ce traitement est limite aux info-bulles et ne vise pas une conversion HTML generale.
-        private static String convertHtmlToPlainText(String sHtmlText)
+        private static String macConvertHelpHtmlToPlainText(String sHtmlText)
         {
                 final StringBuilder sPlainText = new StringBuilder();
                 try {
@@ -514,19 +515,19 @@ public abstract class GUIObject
                                 public void handleSimpleTag(HTML.Tag tag, MutableAttributeSet attributes, int position)
                                 {
                                         if (tag == HTML.Tag.BR)
-                                                appendLineBreak(sPlainText);
+                                                macAppendLineBreak(sPlainText);
                                 }
 
                                 public void handleStartTag(HTML.Tag tag, MutableAttributeSet attributes, int position)
                                 {
                                         if (tag == HTML.Tag.P || tag == HTML.Tag.DIV || tag == HTML.Tag.LI)
-                                                appendLineBreak(sPlainText);
+                                                macAppendLineBreak(sPlainText);
                                 }
 
                                 public void handleEndTag(HTML.Tag tag, int position)
                                 {
                                         if (tag == HTML.Tag.P || tag == HTML.Tag.DIV || tag == HTML.Tag.LI)
-                                                appendLineBreak(sPlainText);
+                                                macAppendLineBreak(sPlainText);
                                 }
                         }, true);
                 } catch (IOException e) {
@@ -547,9 +548,8 @@ public abstract class GUIObject
                         return;
 
                 // Retirer le formatage HTML uniquement pour les elements de menu sur macOS.
-                if (component instanceof JMenuItem && System.getProperty("os.name").startsWith("Mac") &&
-                    sToolTipText.startsWith("<html>"))
-                        sToolTipText = convertHtmlToPlainText(sToolTipText);
+                if (GUIManager.isMacOs() && component instanceof JMenuItem && sToolTipText.startsWith("<html>"))
+                        sToolTipText = macConvertHelpHtmlToPlainText(sToolTipText);
                 component.setToolTipText(sToolTipText);
         }
 

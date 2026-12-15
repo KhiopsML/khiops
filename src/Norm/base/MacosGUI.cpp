@@ -42,7 +42,7 @@ void MacosRequestApplicationQuit(id self, SEL selector, id sender)
 	guiUnitClass = UIObject::GraphicGetGUIUnitID();
 	if (guiUnitClass == NULL)
 		return;
-	quitMethod = UIObject::GraphicGetStaticMethodID(guiUnitClass, "GUIUnit", "requestApplicationQuit", "()V");
+	quitMethod = UIObject::GraphicGetStaticMethodID(guiUnitClass, "GUIUnit", "macRequestApplicationQuit", "()V");
 	if (quitMethod != NULL)
 	{
 		env->CallStaticVoidMethod(guiUnitClass, quitMethod);

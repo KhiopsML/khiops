@@ -319,7 +319,12 @@ import javax.swing.UIManager;
                                                 {
                                                         stopModal(guiAction);
                                                         bActionRunning = false;
-                                                        continueApplicationQuit();
+
+                                                        // macOS : reprendre une demande Quit differee pendant l'action.
+                                                        // Sans demande en attente, notamment hors macOS, cet appel est
+                                                        // sans effet.
+                                                        if (GUIManager.isMacOs())
+                                                                macContinueApplicationQuit();
                                                 }
                                         });
                                 }
@@ -497,7 +502,7 @@ import javax.swing.UIManager;
 
                 // Sur macOS, AWT est embarque (NSApp cree cote C++) et ignore apple.laf.useScreenMenuBar:
                 // on installe directement la barre de menu native de l'ecran
-                if (System.getProperty("os.name").startsWith("Mac")) {
+                if (GUIManager.isMacOs()) {
                         try {
                                 Class<?> screenMenuBarClass = Class.forName("com.apple.laf.ScreenMenuBar");
                                 frame.setMenuBar((java.awt.MenuBar)screenMenuBarClass.getConstructor(JMenuBar.class)
@@ -1145,52 +1150,77 @@ import javax.swing.UIManager;
          */
         private static Stack<GUIUnit> openedGUIUnitsStack = new Stack<GUIUnit>();
 
-        private static boolean applicationQuitPending = false;
-        private static boolean applicationQuitClosing = false;
+        /**
+         * Etat de la fermeture demandee par macOS, manipule uniquement sur l'EDT.
+         * Une demande reste en attente pendant la fermeture des fenetres ou une action en cours.
+         */
+        private static boolean macApplicationQuitPending = false;
+
+        // Une fermeture a ete declenchee et ne doit pas etre declenchee une seconde fois.
+        private static boolean macApplicationQuitClosing = false;
 
         /**
-         * Demande native macOS : fermer successivement les fenetres par leur action de fermeture normale.
+         * Point d'entree JNI de la demande Quit macOS (menu ou Dock).
+         * La fermeture des fenetres est reportee sur l'EDT pour suivre leur chemin de fermeture normal.
          */
-        public static void requestApplicationQuit()
+        public static void macRequestApplicationQuit()
         {
                 SwingUtilities.invokeLater(new Runnable() {
                         public void run()
                         {
-                                if (!applicationQuitPending) {
-                                        applicationQuitPending = true;
-                                        continueApplicationQuit();
+                                if (!macApplicationQuitPending) {
+                                        macApplicationQuitPending = true;
+                                        macContinueApplicationQuit();
                                 }
                         }
                 });
         }
 
-        private static void continueApplicationQuit()
+        // Poursuivre la fermeture macOS sur l'EDT, une fenetre a la fois.
+        private static void macContinueApplicationQuit()
         {
-                if (!applicationQuitPending || applicationQuitClosing)
+                if (!macApplicationQuitPending || macApplicationQuitClosing)
                         return;
 
                 GUIUnit currentUnit;
                 synchronized (openedGUIUnitsStack) {
                         if (openedGUIUnitsStack.empty()) {
-                                applicationQuitPending = false;
+                                macApplicationQuitPending = false;
                                 return;
                         }
                         currentUnit = openedGUIUnitsStack.peek();
                 }
 
+                // Ne pas fermer une fenetre masquee ou lorsqu'une autre fenetre est active.
                 JFrame currentWindow = currentUnit.frame;
                 Window activeWindow = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
                 if (currentWindow == null || !currentWindow.isShowing() ||
                     (activeWindow != null && activeWindow != currentWindow)) {
-                        applicationQuitPending = false;
+                        macApplicationQuitPending = false;
                         java.awt.Toolkit.getDefaultToolkit().beep();
                         return;
                 }
+
+                // Si une action interdit la fermeture, la demande sera reprise a sa fin.
                 if (currentWindow.getDefaultCloseOperation() == JFrame.DO_NOTHING_ON_CLOSE)
                         return;
 
-                applicationQuitClosing = true;
+                macApplicationQuitClosing = true;
                 currentWindow.dispatchEvent(new WindowEvent(currentWindow, WindowEvent.WINDOW_CLOSING));
+        }
+
+        // Reinitialiser l'etat Quit macOS sur l'EDT apres la fermeture de la derniere fenetre.
+        private static void macResetApplicationQuitWhenAllWindowsClosed()
+        {
+                if (openedGUIUnitsStack.empty()) {
+                        SwingUtilities.invokeLater(new Runnable() {
+                                public void run()
+                                {
+                                        macApplicationQuitPending = false;
+                                        macApplicationQuitClosing = false;
+                                }
+                        });
+                }
         }
 
         /**
@@ -1326,15 +1356,10 @@ import javax.swing.UIManager;
                 assert (popedGUIUnit == this);
                 assert (frame != null);
                 frame = null;
-                if (openedGUIUnitsStack.empty()) {
-                        SwingUtilities.invokeLater(new Runnable() {
-                                public void run()
-                                {
-                                        applicationQuitPending = false;
-                                        applicationQuitClosing = false;
-                                }
-                        });
-                }
+
+                // Reinitialiser l'etat de fermeture macOS lorsque toutes les fenetres sont fermees.
+                if (GUIManager.isMacOs())
+                        macResetApplicationQuitWhenAllWindowsClosed();
                 addTrace("Open stop");
         }
 
@@ -1439,7 +1464,7 @@ import javax.swing.UIManager;
                 frame.addWindowListener(windowClosingListener);
 
                 // Sur macOS, Command-W suit le meme chemin que la fermeture de la fenetre.
-                if (System.getProperty("os.name").startsWith("Mac")) {
+                if (GUIManager.isMacOs()) {
                         final JFrame window = frame;
                         frame.getRootPane().registerKeyboardAction(new ActionListener() {
                                 public void actionPerformed(ActionEvent event)
@@ -1546,16 +1571,18 @@ import javax.swing.UIManager;
                                 // Memorisation de la position affichee
                                 lastVisibleLocationX = parentRoot.frame.getX() + parentRoot.frame.getWidth() / 2;
                                 lastVisibleLocationY = parentRoot.frame.getY() + parentRoot.frame.getHeight() / 2;
+
                                 // Fermeture de la fenetre
                                 parentRoot.frame.dispose();
+
                                 // Deblocage de open() : secondaryLoop sur macOS (EDT), closeLock sur les autres
                                 // plateformes
                                 if (parentRoot.secondaryLoop != null) {
-                                        // MacOS
+                                        // MacOS (EDT)
                                         addTrace("windowClosing secondary loop exit");
                                         parentRoot.secondaryLoop.exit();
                                 } else {
-                                        // Linux/windows
+                                        // Linux/Windows (thread non-EDT)
                                         synchronized (parentRoot.closeLock) {
                                                 addTrace("windowClosing notify");
                                                 parentRoot.closeLock.notify();
@@ -1779,7 +1806,10 @@ import javax.swing.UIManager;
                 // traitement des methodes precedentes
                 currentFrame.setIgnoreRepaint(false);
                 currentFrame.repaint();
-                applicationQuitClosing = false;
+
+                // Sur macOS, permettre la reprise d'une demande Quit apres la fin de l'action.
+                if (GUIManager.isMacOs())
+                        macApplicationQuitClosing = false;
                 addTrace("stopModal " + guiAction.getIdentifier() + " (" + guiAction.getParameters() + ") stop");
         }
 
