@@ -6,8 +6,10 @@ package normGUI.engine;
 
 import java.awt.Component;
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -183,6 +185,21 @@ public class GUIFileDirectoryChooser extends GUIObject
          */
         public static int showDialog(JFileChooser chooser, Component parent)
         {
+                // Basculer sur le thread de l'interface avant d'ouvrir le dialogue
+                // Sinon le dialogue système échoue et on retombe sur le sélecteur Swing
+                if (!SwingUtilities.isEventDispatchThread()) {
+                        try {
+                                int[] result = new int[1];
+                                SwingUtilities.invokeAndWait(() -> result[0] = showDialog(chooser, parent));
+                                return result[0];
+                        } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                throw new IllegalStateException("Interrupted while waiting for file chooser", e);
+                        } catch (InvocationTargetException e) {
+                                throw new IllegalStateException("File chooser failed", e.getCause());
+                        }
+                }
+
                 // FILES_AND_DIRECTORIES n'est pas supporte par les dialogues systeme : on reste alors sur Swing
                 if (chooser.getFileSelectionMode() != JFileChooser.FILES_AND_DIRECTORIES) {
                         try {
@@ -265,12 +282,7 @@ public class GUIFileDirectoryChooser extends GUIObject
                         jfc.setApproveButtonToolTipText(actionOK.getHelpText());
 
                 // Ouverture du FileChooser
-                int dialogResult = JFileChooser.CANCEL_OPTION;
-                try {
-                        dialogResult = showDialog(jfc, parentFrame);
-                } catch (Exception e) {
-                        dialogResult = JFileChooser.CANCEL_OPTION;
-                }
+                int dialogResult = showDialog(jfc, parentFrame);
 
                 // Traitement de son retour si validation utilisateur
                 if (dialogResult == JFileChooser.APPROVE_OPTION) {
