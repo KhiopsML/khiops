@@ -351,6 +351,52 @@ void MacosActivateWindow(void* context)
 	// Liberer la reference conservee avant la planification de cet appel.
 	MacosSendVoidMessage(window, "release");
 }
+
+// AWT peut activer le menu d'une ancienne fenetre apres un changement de focus.
+void MacosRefreshActiveWindowMenu(void* context)
+{
+	(void)context;
+	id nsApp = MacosSendObjectMessage((id)objc_getClass("NSApplication"), "sharedApplication");
+	if (not MacosSendBooleanMessage(nsApp, "isActive"))
+		return;
+
+	id window = MacosSendObjectMessage(nsApp, "keyWindow");
+	id delegate = MacosSendObjectMessage(window, "delegate");
+	Class awtWindowClass = objc_getClass("AWTWindow");
+	if (awtWindowClass == Nil or
+	    not((BOOL (*)(id, SEL, Class))objc_msgSend)(delegate, sel_registerName("isKindOfClass:"), awtWindowClass))
+		return;
+
+	if (not MacosRespondsToSelector(delegate, "javaMenuBar") or
+	    not MacosRespondsToSelector(delegate, "activateWindowMenuBar"))
+	{
+		static bool warned = false;
+		if (not warned)
+		{
+			fprintf(stderr, "Unable to restore the macOS window menu: unsupported AWT window delegate\n");
+			warned = true;
+		}
+		return;
+	}
+	if (MacosSendObjectMessage(delegate, "javaMenuBar") != nil)
+		MacosSendVoidMessage(delegate, "activateWindowMenuBar");
+}
+
+// Reaffecter le menu principal apres la fermeture d'une fenetre pour qu'AppKit le redessine.
+void MacosRefreshMenuBar(void* context)
+{
+	(void)context;
+	id nsApp = MacosSendObjectMessage((id)objc_getClass("NSApplication"), "sharedApplication");
+	id mainMenu = MacosSendObjectMessage(nsApp, "mainMenu");
+	if (mainMenu != nil)
+	{
+		MacosSendObjectMessage(mainMenu, "retain");
+		MacosSendVoidMessageWithObject(nsApp, "setMainMenu:", nil);
+		MacosSendVoidMessageWithObject(nsApp, "setMainMenu:", mainMenu);
+		MacosSendVoidMessage(mainMenu, "release");
+	}
+	MacosRefreshActiveWindowMenu(NULL);
+}
 } // namespace
 #endif
 
@@ -377,6 +423,8 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 		id notificationCenter =
 		    MacosSendObjectMessage((id)objc_getClass("NSNotificationCenter"), "defaultCenter");
 		__block id activationObserver = nil;
+		id closeMenuObserver = nil;
+		id keyMenuObserver = nil;
 		id nsApp = MacosSendObjectMessage((id)objc_getClass("NSApplication"), "sharedApplication");
 		if (nsApp)
 		{
@@ -430,6 +478,19 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 			      // Laisser AppKit terminer la mise a jour en cours avant de demander l'activation.
 			      dispatch_async_f(dispatch_get_main_queue(), window, MacosActivateWindow);
 			    });
+
+			// Rafraichir le menu apres la fermeture ou le changement de fenetre active.
+			closeMenuObserver = MacosAddNotificationObserver(
+			    notificationCenter, MacosCreateString("NSWindowWillCloseNotification"), ^(id notification) {
+			      (void)notification;
+			      dispatch_async_f(dispatch_get_main_queue(), NULL, MacosRefreshMenuBar);
+			    });
+			keyMenuObserver = MacosAddNotificationObserver(
+			    notificationCenter, MacosCreateString("NSWindowDidBecomeKeyNotification"),
+			    ^(id notification) {
+			      (void)notification;
+			      dispatch_async_f(dispatch_get_main_queue(), NULL, MacosRefreshActiveWindowMenu);
+			    });
 		}
 
 		// La fonction est executee sur le thread secondaire pour laisser le thread principal
@@ -457,6 +518,10 @@ void MacosRunGUI(MacosGUIThreadFunction function, void* context)
 		// Retirer l'observateur si la boucle se termine avant le premier affichage.
 		if (activationObserver != nil)
 			MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", activationObserver);
+		if (closeMenuObserver != nil)
+			MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", closeMenuObserver);
+		if (keyMenuObserver != nil)
+			MacosSendVoidMessageWithObject(notificationCenter, "removeObserver:", keyMenuObserver);
 		jniThread.join();
 	}
 	else
