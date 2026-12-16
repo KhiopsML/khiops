@@ -92,7 +92,7 @@ Install location (usually C:\Program Files\khiops):
 - bin sub-directory:
   - executable, batch files and libraries
 - intelMPI sub-directory: redistribution of Intel MPI
-- jre sub-directory: Java Runtime Environment provided by justj
+- jre sub-directory: Java Runtime Environment built from Eclipse Temurin
 - licenses directory: third-party licenses
 
 Other locations:

@@ -27,15 +27,14 @@ concurrency:
   cancel-in-progress: true
 # Environment variables:
 # - SAMPLES_VERSION: tag of the sample repository packed in the installer
-# - ASSETS_VERSION: tag of the khiops-win-install-assets repository packed in the installer
 # - KEYPAIR is used by smctl
 # - CERTIFICATE is used by jsign
 env:
   KEYPAIR: KP_Khiops_HSM
   CERTIFICATE: Cert_Khiops
   SAMPLES_VERSION: 11.0.0
-  ASSETS_VERSION: 11.0.1
   NSIS_VERSION: 3.11
+  BUNDLED_JAVA_VERSION: 21.0.13.1+2
 jobs:
   build:
     outputs:
@@ -76,7 +75,7 @@ jobs:
         uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: ${{ env.BUNDLED_JAVA_VERSION }}
       - name: Put the package version on the environment and output
         id: get-version
         shell: bash
@@ -87,17 +86,17 @@ jobs:
           echo "KHIOPS_VERSION=$KHIOPS_VERSION" >> "$GITHUB_ENV"
           echo "KHIOPS_REDUCED_VERSION=$KHIOPS_REDUCED_VERSION" >> "$GITHUB_ENV"
           echo "khiops-version=$KHIOPS_VERSION" >> "$GITHUB_OUTPUT"
-      - name: Download Windows installer assets and load assets-info.env
+      - name: Create bundled Java runtime
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download $ASSETS_VERSION --repo KhiopsML/khiops-win-install-assets --pattern '*.tar.gz' 
-          assets_tar_gz=$(ls khiops-win-install-assets*.tar.gz)
-          echo "Extracting $assets_tar_gz"
-          tar -zxf "$assets_tar_gz"
-          cat assets/assets-info.env >> "$GITHUB_ENV"
-          rm "$assets_tar_gz"
+          # Java Access Bridge is needed when assistive technology is enabled on Windows (#642).
+          jlink \
+            --add-modules java.desktop,java.logging,jdk.crypto.ec,jdk.accessibility \
+            --strip-debug \
+            --no-man-pages \
+            --no-header-files \
+            --compress=2 \
+            --output "$RUNNER_TEMP/khiops-jre"
       # We download the latest version of khiops-visualization-desktop:
       # - It is backward compatible.
       # - The process is made easier by getting automatically the latest version
@@ -111,13 +110,16 @@ jobs:
           echo "Downloaded files: $(ls *)"
           echo "KHIOPS_VIZ_FILENAME=$(ls *)" >> "$GITHUB_ENV"
       - name: Download samples
-        shell: bash
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh --repo https://github.com/KhiopsML/khiops-samples release download $SAMPLES_VERSION
-          unzip khiops-samples* -d samples
-          ls samples
+          gh --repo https://github.com/KhiopsML/khiops-samples release download "$env:SAMPLES_VERSION" --pattern 'khiops-samples*.zip'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to download samples"
+          }
+          Expand-Archive -Path 'khiops-samples*.zip' -DestinationPath samples
+          Get-ChildItem samples
       - name: Build the Khiops Binaries
         uses: $/.github/actions/build-khiops
         with:
@@ -156,7 +158,7 @@ jobs:
             /DKHIOPS_VERSION=${{ env.KHIOPS_VERSION }} `
             /DKHIOPS_REDUCED_VERSION=${{ env.KHIOPS_REDUCED_VERSION }} `
             /DKHIOPS_WINDOWS_BUILD_DIR=..\..\..\build\windows-msvc-release `
-            /DJRE_PATH=..\..\..\assets\jre `
+            /DJRE_PATH="$env:RUNNER_TEMP\khiops-jre" `
             /DINTEL_MPI_DIR="${{ env.I_MPI_ROOT }}\bin" `
             /DKHIOPS_VIZ_INSTALLER_PATH=..\..\..\visualization\${{ env.KHIOPS_VIZ_FILENAME }} `
             /DKHIOPS_SAMPLES_DIR=..\..\..\samples `
@@ -178,7 +180,7 @@ jobs:
             /DKHIOPS_VERSION=${{ env.KHIOPS_VERSION }} `
             /DKHIOPS_REDUCED_VERSION=${{ env.KHIOPS_REDUCED_VERSION }} `
             /DKHIOPS_WINDOWS_BUILD_DIR=..\..\..\build\windows-msvc-release `
-            /DJRE_PATH=..\..\..\assets\jre `
+            /DJRE_PATH="$env:RUNNER_TEMP\khiops-jre" `
             /DINTEL_MPI_DIR="${{ env.I_MPI_ROOT }}\bin" `
             /DKHIOPS_VIZ_INSTALLER_PATH=..\..\..\visualization\${{ env.KHIOPS_VIZ_FILENAME }} `
             /DKHIOPS_SAMPLES_DIR=..\..\..\samples `
@@ -249,6 +251,13 @@ jobs:
           type ${Env:GITHUB_ENV}
       - name: Checkout the khiops sources
         uses: actions/checkout@v7.0.1
+      - name: Check bundled Java runtime
+        shell: pwsh
+        run: |
+          $jre = "${env:ProgramFiles}\khiops\jre"
+          if (-not (Test-Path "$jre\bin\server\jvm.dll")) {
+            throw "Bundled JVM not found"
+          }
       - name: Test the installation
         uses: $/.github/actions/test-khiops-install
       - name: Add Khiops binary path to the environment

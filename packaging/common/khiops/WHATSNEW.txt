@@ -2,6 +2,15 @@
 Release Notes for Khiops
 ========================
 
+Version 11.0.3
+==================
+
+Distribution
+------------
+
+- Updated bundled Windows and macOS Java runtimes to address CVE-2026-91403 and CVE-2026-114820,
+  related to the emSign CA trust-store issues.
+
 Version 11.0.2
 ==================
 
