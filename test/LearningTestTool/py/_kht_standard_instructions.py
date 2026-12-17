@@ -42,7 +42,7 @@ def file_compare(file_name1: str, file_name2: str, skip_patterns: list = None):
     """Comparaison du contenu de deux fichiers
     :param file_name1:
     :param file_name2:
-    :param skip_patterns: ne compâre les lignes contenant une des chaines de carcateres en parametres
+    :param skip_patterns: ne compare les lignes contenant une des chaines de carcateres en parametres
     :return:
     """
     compare_ok = os.path.isfile(file_name1) and os.path.isfile(file_name2)
