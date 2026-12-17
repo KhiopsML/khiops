@@ -211,15 +211,16 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 		{
 			if (svTargetValues.GetSize() == 1)
 			{
-				AddPredictorWarning(kwcInputPredictor,
-						    "Null predictors with a single target value have no Shapley values to "
-						    "compute");
+				AddPredictorWarning(
+				    kwcInputPredictor,
+				    "Null predictors with a single target value have no Shapley values to "
+				    "compute");
 			}
 			else
 			{
 				AddPredictorWarning(kwcInputPredictor,
-							    "Interpretation services not available for predictors without "
-							    "predictor variables");
+						    "Interpretation services not available for predictors without "
+						    "predictor variables");
 				bIsClassifier = false;
 			}
 		}
