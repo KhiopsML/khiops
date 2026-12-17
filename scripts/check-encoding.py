@@ -15,7 +15,7 @@ errors = False
 for file_path in file_paths:
     # Ignore C++ files
     name, extension = os.path.splitext(file_path)
-    if extension not in (".cpp", ".h"):
+    if extension not in (".cpp", ".h", ".java", ".py"):
         sys.exit(0)
 
     # Ignore exceptions

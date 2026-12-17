@@ -327,7 +327,7 @@ def clean_version_from_results(results_dir):
                             write_bytes(file_path, new_data)
                             if trace_on:
                                 trace(file_name, pos_version, version, data, new_data)
-    # Mise a jour du fichier de temps en ajoutant une deuxième ligne contenant la version
+    # Mise a jour du fichier de temps en ajoutant une deuxieme ligne contenant la version
     if found_version != "":
         time_file = open(time_file_path, "r", errors="ignore")
         lines = time_file.readlines()
@@ -1756,8 +1756,8 @@ def check_file_lines(
                 line_test = line_test[: line_test.find(record_stats_pattern[-1])]
 
         # Cas special du fichier d'erreur:
-        # on saute les lignes qui contiennent "interrupted ", ça evite de traiter tous les messages d'erreur ou de warning qui sont relatifs a une interruption.
-        # Ces messages contiennent souvent une durée de calcul qui varie d'un run à l'autre.
+        # on saute les lignes qui contiennent "interrupted ", ca evite de traiter tous les messages d'erreur ou de warning qui sont relatifs a une interruption.
+        # Ces messages contiennent souvent une duree de calcul qui varie d'un run a l'autre.
         # Ils peuvent sinon contenir un nombre d'instances traitees. Ce nombre n'est pas toujours stable d'un run a l'autre, il est donc preferable ici aussi de sauter ces lignes.
         if (
             is_error_file
