@@ -166,7 +166,7 @@ static const ALString KNIPrintableRecord(const char* sRecord)
 }
 
 // Libelle d'une erreur
-static const ALString KNIErrorLabel(int nErrorCode)
+KNI_API const char* KNIErrorLabel(int nErrorCode)
 {
 	switch (nErrorCode)
 	{
@@ -828,7 +828,7 @@ KNI_API int KNIOpenStream(const char* sDictionaryFileName, const char* sDictiona
 		cout << "KNIOpenStream\tEnd\t" << nRetCode << "\n";
 	}
 
-	// Emission si neccesaire d'un message d'erreur
+	// Emission si necessaire d'un message d'erreur
 	if (nRetCode < 0 and not Global::GetSilentMode())
 	{
 		KNIAddError(nRetCode, "KNIOpenStream",

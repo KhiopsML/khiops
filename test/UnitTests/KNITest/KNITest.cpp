@@ -14,7 +14,7 @@
 #define MAXITER 1000
 #define MAXBUFFERSIZE 1000
 
-// Test side effetcts with Iris dataset
+// Test side effects with Iris dataset
 void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName, const char* sInputFileName)
 {
 	int nRetCode;
@@ -25,6 +25,7 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 	int ivStreamHandles[MAXITER];
 	char sHeaderLine[MAXBUFFERSIZE];
 	char sOutputRecord[MAXBUFFERSIZE];
+	const char* sErrorLabel;
 
 	assert(sDictionaryFileName != NULL);
 	assert(sDictionaryName != NULL);
@@ -50,39 +51,50 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 		// Correct record
 		nRetCode = KNIRecodeStreamRecord(hStream, "5.1	3.5	1.4	0.2	Iris-setosa", sOutputRecord,
 						 MAXBUFFERSIZE);
-		printf("Recode stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// Correct record
 		nRetCode = KNIRecodeStreamRecord(hStream, "5.9	3.0	5.1	1.8	Iris-virginica", sOutputRecord,
 						 MAXBUFFERSIZE);
-		printf("Recode stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// Invalid record
 		nRetCode = KNIRecodeStreamRecord(hStream, "5.1	3.5	1.4	0.2", sOutputRecord, MAXBUFFERSIZE);
-		printf("Recode invalid stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode invalid stream record %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// Empty record
 		nRetCode = KNIRecodeStreamRecord(hStream, "", sOutputRecord, MAXBUFFERSIZE);
-		printf("Recode empty stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode empty stream record %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// NULL record
 		nRetCode = KNIRecodeStreamRecord(hStream, NULL, sOutputRecord, MAXBUFFERSIZE);
-		printf("Recode NULL stream record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode NULL stream record %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 		// Output record too short
 		nRetCode =
 		    KNIRecodeStreamRecord(hStream, "5.9	3.0	5.1	1.8	Iris-virginica", sOutputRecord, 10);
-		printf("Recode stream record without enough output length %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record without enough output length %s: %d %s\n", sOutputRecord, nRetCode,
+		       sErrorLabel);
 
 		// NULL output record
 		nRetCode =
 		    KNIRecodeStreamRecord(hStream, "5.9	3.0	5.1	1.8	Iris-virginica", NULL, MAXBUFFERSIZE);
-		printf("Recode stream record with NULL output record %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record with NULL output record %s: %d %s\n", sOutputRecord, nRetCode,
+		       sErrorLabel);
 
 		// Output record with negative size
 		nRetCode =
 		    KNIRecodeStreamRecord(hStream, "5.9	3.0	5.1	1.8	Iris-virginica", sOutputRecord, -1);
-		printf("Recode stream record with negative output size %s: %d\n", sOutputRecord, nRetCode);
+		sErrorLabel = KNIErrorLabel(nRetCode);
+		printf("Recode stream record with negative output size %s: %d %s\n", sOutputRecord, nRetCode,
+		       sErrorLabel);
 	}
 
 	// Close stream
@@ -132,13 +144,15 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 	sOutputRecord[0] = '\0';
 	nRetCode =
 	    KNIRecodeStreamRecord(0, "5.1	3.5	1.4	0.2	Iris-setosa", sOutputRecord, MAXBUFFERSIZE);
-	printf("Recode with wrong stream %s: %d\n", sOutputRecord, nRetCode);
+	sErrorLabel = KNIErrorLabel(nRetCode);
+	printf("Recode with wrong stream %s: %d %s\n", sOutputRecord, nRetCode, sErrorLabel);
 
 	// Fermeture d'un mauvais stream
 	nRetCode = KNICloseStream(-1);
-	printf("Close wrong stream (-1): %d\n", nRetCode);
+	sErrorLabel = KNIErrorLabel(nRetCode);
+	printf("Close wrong stream (-1): %d %s\n", nRetCode, sErrorLabel);
 	nRetCode = KNICloseStream(0);
-	printf("Close wrong stream (0): %d\n", nRetCode);
+	printf("Close wrong stream (0): %d %s\n", nRetCode, sErrorLabel);
 
 	//////////////////////////////////////////////////////////
 	// Test en volumetrie
@@ -149,7 +163,7 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 		ivStreamHandles[nIter] = -1;
 
 	// Boucle d'ouverture de nombreux stream
-	printf("Muliple open stream\n");
+	printf("Multiple open stream\n");
 	for (nIter = 0; nIter < nMaxIter; nIter++)
 	{
 		// Create stream
@@ -171,7 +185,7 @@ void TestSideEffect(const char* sDictionaryFileName, const char* sDictionaryName
 	}
 
 	// Boucle de fermeture des streams correctement ouverts
-	printf("Muliple close stream\n");
+	printf("Multiple close stream\n");
 	for (nIterClose = 0; nIterClose < nIter; nIterClose++)
 	{
 		// Open stream
