@@ -186,27 +186,27 @@ public class GUIFileDirectoryChooser extends GUIObject
         public static int showDialog(JFileChooser chooser, Component parent)
         {
                 // Basculer sur le thread de l'interface avant d'ouvrir le dialogue
-                // Sinon le dialogue système échoue et on retombe sur le sélecteur Swing
+                // Sinon le dialogue systeme échoue et on retombe sur le selecteur Swing
                 if (!SwingUtilities.isEventDispatchThread()) {
                         try {
                                 int[] result = new int[1];
                                 SwingUtilities.invokeAndWait(() -> result[0] = showDialog(chooser, parent));
                                 return result[0];
                         } catch (InterruptedException e) {
+                                // Exceptions catchees lors de l'appel de showDialog
                                 Thread.currentThread().interrupt();
+                                // Ces messages n'apparaissent pas dans l'interface utilisateur
                                 throw new IllegalStateException("Interrupted while waiting for file chooser", e);
                         } catch (InvocationTargetException e) {
                                 throw new IllegalStateException("File chooser failed", e.getCause());
                         }
                 }
 
-                // FILES_AND_DIRECTORIES n'est pas supporte par les dialogues systeme : on reste alors sur Swing
-                if (chooser.getFileSelectionMode() != JFileChooser.FILES_AND_DIRECTORIES) {
-                        try {
-                                return showSystemDialog(chooser, parent);
-                        } catch (ReflectiveOperationException | LinkageError e) {
-                                // FlatLaf absent ou trop ancien : revenir a Swing
-                        }
+                try {
+                        // JFileChooser de types SAVE_DIALOG ou OPEN_DIALOG
+                        return showSystemDialog(chooser, parent);
+                } catch (ReflectiveOperationException | LinkageError e) {
+                        // FlatLaf absent ou trop ancien : revenir a Swing
                 }
                 return chooser.getDialogType() == JFileChooser.SAVE_DIALOG ? chooser.showSaveDialog(parent)
                                                                            : chooser.showOpenDialog(parent);
@@ -282,7 +282,12 @@ public class GUIFileDirectoryChooser extends GUIObject
                         jfc.setApproveButtonToolTipText(actionOK.getHelpText());
 
                 // Ouverture du FileChooser
-                int dialogResult = showDialog(jfc, parentFrame);
+                int dialogResult = JFileChooser.CANCEL_OPTION;
+                try {
+                        dialogResult = showDialog(jfc, parentFrame);
+                } catch (Exception e) {
+                        dialogResult = JFileChooser.CANCEL_OPTION;
+                }
 
                 // Traitement de son retour si validation utilisateur
                 if (dialogResult == JFileChooser.APPROVE_OPTION) {
