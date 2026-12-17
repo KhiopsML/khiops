@@ -12,7 +12,9 @@ import java.awt.RenderingHints;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
+import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
@@ -49,6 +51,15 @@ public class GUIManager
                                         if (!initializeFlatLaf()) {
                                                 UIManager.setLookAndFeel(
                                                   UIManager.getCrossPlatformLookAndFeelClassName());
+                                        } else if (System.getProperty("os.name")
+                                                     .toLowerCase(Locale.ROOT)
+                                                     .startsWith("linux")) {
+                                                // Permet de définir le Look & Feel blanc pour les menus des JFrame et
+                                                // JDialog sur Linux.
+                                                // Inutile sur MacOs et Windows, car FlatLaf utilise deja ses
+                                                // decorations par defaut.
+                                                JFrame.setDefaultLookAndFeelDecorated(true);
+                                                JDialog.setDefaultLookAndFeelDecorated(true);
                                         }
                                 } catch (Exception e) {
                                         if (GUIObject.debug)
