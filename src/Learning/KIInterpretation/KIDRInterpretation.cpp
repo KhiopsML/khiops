@@ -825,7 +825,7 @@ void KIDRClassifierInterpreter::CreateRankedContributionStructures(int nTargetVa
 	int nAttribute;
 
 	require(nTargetValueNumber > 0);
-	require(nAttributeNumber > 0);
+	require(nAttributeNumber >= 0);
 	require(svAttributeNames != NULL);
 	require(svAttributeNames->GetSize() == nAttributeNumber);
 	require(oaTargetValueRankedAttributeContributions.GetSize() == 0);

@@ -94,8 +94,8 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 		for (i = 0; i < trainedClassifier.GetTargetValueNumber(); i++)
 			svTargetValues.Add(trainedClassifier.GetTargetValueAt(i));
 
-		// Erreur s'il ny a pas au moins deux classe
-		if (svTargetValues.GetSize() <= 1)
+		// Un predicteur sans cible reste invalide
+		if (svTargetValues.GetSize() == 0)
 		{
 			AddPredictorError(kwcInputPredictor, sTmp + "Invalid classifier with " +
 								 IntToString(svTargetValues.GetSize()) +
@@ -199,13 +199,29 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 						     &svPredictorDataGridAttributeNames,
 						     &oaPredictorDenseAttributeDataGridStatsRules);
 
-		// Le classifier doit avoir au moins un attribut
+		// Un predicteur a cible unique n'est accepte que s'il s'agit d'un predicteur nul
+		if (svTargetValues.GetSize() == 1 and svPredictorAttributeNames.GetSize() > 0)
+		{
+			AddPredictorError(kwcInputPredictor, "Invalid classifier with 1 target value");
+			bIsClassifier = false;
+		}
+
+		// Les predicteurs nuls a cible unique ne possedent pas de variable explicative
 		if (svPredictorAttributeNames.GetSize() == 0)
 		{
-			AddPredictorWarning(kwcInputPredictor,
-					    "Interpretation services not available for predictors without "
-					    "predictor variables");
-			bIsClassifier = false;
+			if (svTargetValues.GetSize() == 1)
+			{
+				AddPredictorWarning(kwcInputPredictor,
+						    "Null predictors with a single target value have no Shapley values to "
+						    "compute");
+			}
+			else
+			{
+				AddPredictorWarning(kwcInputPredictor,
+							    "Interpretation services not available for predictors without "
+							    "predictor variables");
+				bIsClassifier = false;
+			}
 		}
 
 		// Parcours des attributs explicatifs recenses, pour des tests d'integrite avances
@@ -333,7 +349,7 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 	}
 
 	// Import des meta-data des variables du predictor
-	if (bIsClassifier)
+	if (bIsClassifier and svPredictorAttributeNames.GetSize() > 0)
 		ImportPredictorVariablesMetaData(kwcInputPredictor);
 
 	// Nettoyage
@@ -345,8 +361,7 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 	{
 		kwcPredictorClass = kwcInputPredictor;
 		assert(kwcPredictorClass != NULL);
-		assert(svTargetValues.GetSize() >= 2);
-		assert(svPredictorAttributeNames.GetSize() >= 1);
+		assert(svTargetValues.GetSize() >= 1);
 		assert(svPredictorDataGridAttributeNames.GetSize() == svPredictorAttributeNames.GetSize());
 		assert(oaPredictorDenseAttributeDataGridStatsRules.GetSize() == svPredictorAttributeNames.GetSize());
 		assert(dvPredictorAttributeLevels.GetSize() == svPredictorAttributeNames.GetSize());
@@ -538,7 +553,7 @@ KWClass* KIInterpretationClassBuilder::BuildInterpretationServiceClass(const ALS
 	int i;
 
 	require(IsPredictorImported());
-	require(GetPredictorAttributeNumber() > 0);
+	require(GetPredictorAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
 	require(sServiceLabel != "");
 	require(svServiceMetaDataKeys != NULL);
 
@@ -684,7 +699,7 @@ void KIInterpretationClassBuilder::CreateInterpretationAttributes(KWClass* kwcIn
 	require(predictorRuleAttribute != NULL);
 	require(svInterpretedTargetValues != NULL);
 	require(svInterpretedTargetValues->GetSize() > 0);
-	require(0 < nContributionAttributeNumber and nContributionAttributeNumber <= GetPredictorAttributeNumber());
+	require(0 <= nContributionAttributeNumber and nContributionAttributeNumber <= GetPredictorAttributeNumber());
 
 	// Creation de l'attribut gerant les interpretations
 	interpreterAttribute = CreateInterpreterAttribute(kwcInterpretationClass, predictorRuleAttribute);
@@ -1121,9 +1136,8 @@ KWClass* KIInterpretationClassBuilder::BuildInterpretationClass(const KIModelInt
 	StringVector svInterpretationMetaDataKeys;
 
 	require(IsPredictorImported());
-	require(GetPredictorAttributeNumber() > 0);
 	require(modelInterpreterSpec != NULL);
-	require(modelInterpreterSpec->GetContributionAttributeNumber() > 0);
+	require(modelInterpreterSpec->GetContributionAttributeNumber() >= 0);
 	require(modelInterpreterSpec->GetShapleyValueRanking() == "Global" or
 		modelInterpreterSpec->GetShapleyValueRanking() == "Individual");
 
@@ -1155,7 +1169,7 @@ KWClass* KIInterpretationClassBuilder::BuildInterpretationClass(const KIModelInt
 	// Nombre d'attribut du predicteur a interpreter
 	nContributionAttributeNumber =
 	    min(GetPredictorAttributeNumber(), modelInterpreterSpec->GetContributionAttributeNumber());
-	assert(nContributionAttributeNumber > 0);
+	assert(nContributionAttributeNumber >= 0);
 
 	// On interprete toutes les classes, selon la specification actuelle de l'interpreteur
 	svInterpretedTargetValues.CopyFrom(GetTargetValues());

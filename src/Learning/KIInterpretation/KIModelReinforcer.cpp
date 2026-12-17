@@ -94,6 +94,13 @@ boolean KIModelReinforcer::Check() const
 	bOk = KIModelService::Check();
 
 	// Specialisation de la varification
+	if (bOk and GetPredictorAttributeNumber() == 0)
+	{
+		// Le renforcement requiert au moins une variable explicative
+		AddError("No prediction variable in predictor " + GetPredictorClassName());
+		bOk = false;
+	}
+
 	if (bOk)
 	{
 		nSelectedLeverAttributeNumber = ComputeSelectedLeverAttributeNumber();
