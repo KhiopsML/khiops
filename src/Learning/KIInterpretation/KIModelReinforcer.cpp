@@ -98,8 +98,8 @@ boolean KIModelReinforcer::Check() const
 	{
 		nSelectedLeverAttributeNumber = ComputeSelectedLeverAttributeNumber();
 
-		// Erreur si aucun attribut levier selectionne, sauf pour un predicteur nul a cible unique
-		if (nSelectedLeverAttributeNumber == 0 and classBuilder.GetTargetValues()->GetSize() != 1)
+		// Erreur si aucun attribut levier selectionne, sauf pour un predicteur nul
+		if (nSelectedLeverAttributeNumber == 0 and GetPredictorAttributeNumber() > 0)
 		{
 			AddError("Number of selected lever variables should be at least 1");
 			bOk = false;

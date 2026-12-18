@@ -88,13 +88,6 @@ boolean KIModelService::Check() const
 		bOk = false;
 	}
 
-	// Un predicteur sans variable explicative n'est autorise que pour une cible unique
-	if (bOk and GetPredictorAttributeNumber() == 0 and classBuilder.GetTargetValues()->GetSize() != 1)
-	{
-		AddError("No prediction variable in predictor " + GetPredictorClassName());
-		bOk = false;
-	}
-
 	ensure(not bOk or GetPredictorClassName() == classBuilder.GetPredictorClass()->GetName());
 	ensure(not bOk or classBuilder.GetPredictorClass()->IsCompiled());
 	return bOk;

@@ -206,23 +206,10 @@ boolean KIInterpretationClassBuilder::ImportPredictor(const KWClass* kwcInputPre
 			bIsClassifier = false;
 		}
 
-		// Les predicteurs nuls a cible unique ne possedent pas de variable explicative
+		// Les predicteurs nuls ne possedent pas de variable explicative
 		if (svPredictorAttributeNames.GetSize() == 0)
 		{
-			if (svTargetValues.GetSize() == 1)
-			{
-				AddPredictorWarning(
-				    kwcInputPredictor,
-				    "Null predictors with a single target value have no Shapley values to "
-				    "compute");
-			}
-			else
-			{
-				AddPredictorWarning(kwcInputPredictor,
-						    "Interpretation services not available for predictors without "
-						    "predictor variables");
-				bIsClassifier = false;
-			}
+			AddPredictorWarning(kwcInputPredictor, "Null predictors have no Shapley values to compute");
 		}
 
 		// Parcours des attributs explicatifs recenses, pour des tests d'integrite avances
@@ -554,7 +541,6 @@ KWClass* KIInterpretationClassBuilder::BuildInterpretationServiceClass(const ALS
 	int i;
 
 	require(IsPredictorImported());
-	require(GetPredictorAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
 	require(sServiceLabel != "");
 	require(svServiceMetaDataKeys != NULL);
 
@@ -1200,9 +1186,8 @@ KWClass* KIInterpretationClassBuilder::BuildReinforcementClass(const KIModelRein
 	int i;
 
 	require(IsPredictorImported());
-	require(GetPredictorAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
 	require(modelReinforcerSpec != NULL);
-	require(modelReinforcerSpec->ComputeSelectedLeverAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
+	require(modelReinforcerSpec->ComputeSelectedLeverAttributeNumber() > 0 or GetPredictorAttributeNumber() == 0);
 
 	// Collecte des meta-data dediees au renforcement
 	svReinforcementMetaDataKeys.Add(GetReinforcerMetaDataKey());
@@ -1249,7 +1234,7 @@ KWClass* KIInterpretationClassBuilder::BuildReinforcementClass(const KIModelRein
 			leverAttribute->GetMetaData()->SetNoValueAt(GetLeverAttributeMetaDataKey());
 		}
 	}
-	assert(svReinforcementAttributeNames.GetSize() > 0 or GetTargetValues()->GetSize() == 1);
+	assert(svReinforcementAttributeNames.GetSize() > 0 or GetPredictorAttributeNumber() == 0);
 
 	// Creation des attributs de renforcement, uniquement pour la classe a renforcer
 	svReinforcedTargetValues.Add((Symbol)modelReinforcerSpec->GetReinforcedTargetValue());
