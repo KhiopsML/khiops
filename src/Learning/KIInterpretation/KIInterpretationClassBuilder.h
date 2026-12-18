@@ -30,8 +30,9 @@ public:
 	// Import d'un predicteur
 
 	// Import d'un predicteur a partir d'un dictionnaire compile quelconque
-	// Renvoie true si on a pu l'importer sans probleme et s'il est interpetable
-	// Emet un warning en cas d'un predicteur non interpretable (ex: regresseur)
+	// Les classifieurs nuls (sans variable selectionnee) sont valides quelle que soit la cardinalite cible
+	// Renvoie true si on a pu l'importer sans probleme et s'il est interpretable
+	// Emet un warning en cas d'un predicteur non interpretable ou nul sans variable explicative
 	boolean ImportPredictor(const KWClass* kwcInputPredictor);
 
 	// Indique si un predicteur a ete importe
@@ -69,9 +70,11 @@ public:
 	// qui doit les liberer
 
 	// Construction d'un dictionnaire d'interpretation
+	// Pour un predicteur nul, le dictionnaire ne contient aucune contribution de Shapley
 	KWClass* BuildInterpretationClass(const KIModelInterpreter* modelInterpreterSpec) const;
 
 	// Construction d'un dictionnaire de renforcement
+	// Pour un predicteur nul, le dictionnaire ne contient aucune variable de renforcement
 	KWClass* BuildReinforcementClass(const KIModelReinforcer* modelReinforcerSpec) const;
 
 	// Cles de meta-donnees pour les dictionnaires et variables d'interpretation

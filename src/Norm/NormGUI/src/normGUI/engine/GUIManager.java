@@ -54,7 +54,7 @@ public class GUIManager
                                         } else if (System.getProperty("os.name")
                                                      .toLowerCase(Locale.ROOT)
                                                      .startsWith("linux")) {
-                                                // Permet de définir le Look & Feel blanc pour les menus des JFrame et
+                                                // Permet de definir le Look & Feel blanc pour les menus des JFrame et
                                                 // JDialog sur Linux.
                                                 // Inutile sur MacOs et Windows, car FlatLaf utilise deja ses
                                                 // decorations par defaut.

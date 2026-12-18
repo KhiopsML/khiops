@@ -86,8 +86,18 @@ boolean KIModelInterpreter::Check() const
 	// Specialisation de la varification
 	if (bOk)
 	{
+		// Erreur si un nombre negatif d'attributs de contribution est demande
+		if (GetContributionAttributeNumber() < 0)
+		{
+			AddError("Number of contribution variables should be non-negative");
+			bOk = false;
+		}
+	}
+
+	if (bOk)
+	{
 		// Erreur si aucun attribut de contribution demande
-		if (GetContributionAttributeNumber() == 0)
+		if (GetPredictorAttributeNumber() > 0 and GetContributionAttributeNumber() == 0)
 		{
 			AddError("Number of contribution variables should be at least 1");
 			bOk = false;

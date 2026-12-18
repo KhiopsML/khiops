@@ -35,10 +35,11 @@ public:
 	// Acces aux attributs
 
 	// Predictor dictionary
+	// Null classifiers with no selected variable are accepted, regardless of target cardinality
 	const ALString& GetPredictorClassName() const;
 	void SetPredictorClassName(const ALString& sValue);
 
-	// Number of predictor variables
+	// Number of selected predictor variables (can be zero for a null predictor)
 	int GetPredictorAttributeNumber() const;
 	void SetPredictorAttributeNumber(int nValue);
 
@@ -55,6 +56,7 @@ public:
 	// ## Custom declarations
 
 	// Test de validite des specifications, en particulier du predicteur en entree
+	// Un predicteur nul est valide quelle que soit la cardinalite de la cible
 	boolean Check() const override;
 
 	// Service de construction de classe dediee a l'interpretation ou au reenforcement

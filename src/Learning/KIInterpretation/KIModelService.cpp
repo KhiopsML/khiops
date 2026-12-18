@@ -88,13 +88,6 @@ boolean KIModelService::Check() const
 		bOk = false;
 	}
 
-	// Erreur si le predicteur ne contient aucun attribut
-	if (bOk and GetPredictorAttributeNumber() == 0)
-	{
-		AddError("No prediction variable in predictor " + GetPredictorClassName());
-		bOk = false;
-	}
-
 	ensure(not bOk or GetPredictorClassName() == classBuilder.GetPredictorClass()->GetName());
 	ensure(not bOk or classBuilder.GetPredictorClass()->IsCompiled());
 	return bOk;

@@ -53,6 +53,7 @@ public:
 	// ## Custom declarations
 
 	// Test de validite des specifications
+	// Pour un predicteur nul, aucune variable de contribution n'est requise
 	boolean Check() const override;
 
 	// Nombre par defaut de variables de contribution
