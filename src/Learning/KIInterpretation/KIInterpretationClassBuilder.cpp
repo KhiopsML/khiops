@@ -705,6 +705,8 @@ void KIInterpretationClassBuilder::CreateInterpretationAttributes(KWClass* kwcIn
 	// Creation de l'attribut gerant les interpretations
 	interpreterAttribute = CreateInterpreterAttribute(kwcInterpretationClass, predictorRuleAttribute);
 	interpreterAttribute->SetUsed(false);
+	if (GetPredictorAttributeNumber() == 0)
+		interpreterAttribute->SetLabel("No Shapley variables, as there are no contribution variables");
 
 	// Creation des attributs de contribution dans le cas d'un ranking global
 	if (bIsGlobalRanking)
@@ -910,12 +912,16 @@ void KIInterpretationClassBuilder::CreateReinforcementAttributes(KWClass* kwcRei
 	require(svReinforcedTargetValues != NULL);
 	require(svReinforcedTargetValues->GetSize() > 0);
 	require(svReinforcementAttributes != NULL);
-	require(svReinforcementAttributes->GetSize() > 0);
 
 	// Creation de l'attribut gerant les interpretations
 	reinforcerAttribute =
 	    CreateReinforcerAttribute(kwcReinforcementClass, predictorRuleAttribute, svReinforcementAttributes);
 	reinforcerAttribute->SetUsed(false);
+	if (svReinforcementAttributes->GetSize() == 0)
+	{
+		reinforcerAttribute->SetLabel("No reinforcement variables, as there are no lever variables");
+		return;
+	}
 
 	// Creation des attributs de renforcement dans le cas d'un ranking individuel
 	// Parcours de classe cibles
@@ -966,7 +972,6 @@ KIInterpretationClassBuilder::CreateReinforcerAttribute(KWClass* kwcReinforcemen
 	require(kwcReinforcementClass != NULL);
 	require(predictorRuleAttribute != NULL);
 	require(svReinforcementAttributes != NULL);
-	require(svReinforcementAttributes->GetSize() > 0);
 
 	// Creation de la regle de derivation
 	reinforcerRule = new KIDRClassifierReinforcer;
@@ -1195,9 +1200,9 @@ KWClass* KIInterpretationClassBuilder::BuildReinforcementClass(const KIModelRein
 	int i;
 
 	require(IsPredictorImported());
-	require(GetPredictorAttributeNumber() > 0);
+	require(GetPredictorAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
 	require(modelReinforcerSpec != NULL);
-	require(modelReinforcerSpec->ComputeSelectedLeverAttributeNumber() > 0);
+	require(modelReinforcerSpec->ComputeSelectedLeverAttributeNumber() > 0 or GetTargetValues()->GetSize() == 1);
 
 	// Collecte des meta-data dediees au renforcement
 	svReinforcementMetaDataKeys.Add(GetReinforcerMetaDataKey());
@@ -1244,7 +1249,7 @@ KWClass* KIInterpretationClassBuilder::BuildReinforcementClass(const KIModelRein
 			leverAttribute->GetMetaData()->SetNoValueAt(GetLeverAttributeMetaDataKey());
 		}
 	}
-	assert(svReinforcementAttributeNames.GetSize() > 0);
+	assert(svReinforcementAttributeNames.GetSize() > 0 or GetTargetValues()->GetSize() == 1);
 
 	// Creation des attributs de renforcement, uniquement pour la classe a renforcer
 	svReinforcedTargetValues.Add((Symbol)modelReinforcerSpec->GetReinforcedTargetValue());

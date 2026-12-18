@@ -405,7 +405,7 @@ void KIDRClassifierReinforcer::CreateRankedReinforcementStructures(int nTargetVa
 	int nAttribute;
 
 	require(nTargetValueNumber > 0);
-	require(nAttributeNumber > 0);
+	require(nAttributeNumber >= 0);
 	require(svAttributeNames != NULL);
 	require(nAttributeNumber <= svAttributeNames->GetSize());
 	require(oaTargetValueRankedAttributeReinforcements.GetSize() == 0);

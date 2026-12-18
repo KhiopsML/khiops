@@ -94,19 +94,12 @@ boolean KIModelReinforcer::Check() const
 	bOk = KIModelService::Check();
 
 	// Specialisation de la varification
-	if (bOk and GetPredictorAttributeNumber() == 0)
-	{
-		// Le renforcement requiert au moins une variable explicative
-		AddError("No prediction variable in predictor " + GetPredictorClassName());
-		bOk = false;
-	}
-
 	if (bOk)
 	{
 		nSelectedLeverAttributeNumber = ComputeSelectedLeverAttributeNumber();
 
-		// Erreur si aucun attribut levier selectionne
-		if (nSelectedLeverAttributeNumber == 0)
+		// Erreur si aucun attribut levier selectionne, sauf pour un predicteur nul a cible unique
+		if (nSelectedLeverAttributeNumber == 0 and classBuilder.GetTargetValues()->GetSize() != 1)
 		{
 			AddError("Number of selected lever variables should be at least 1");
 			bOk = false;
