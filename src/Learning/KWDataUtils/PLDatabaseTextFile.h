@@ -29,8 +29,7 @@ public:
 	// Initialisation en mono-table ou multi-tables
 	void Initialize(boolean bIsMultiTableTechnology);
 
-	// Initialisation en mono-table ou multi-tables selon le type de la database en parametre
-	// et selon son contenu (une base multi-table reduite a une seule table sans cle est mono-table)
+	// Initialisation en mono-table ou multi-tables selon le type et le contenu de la base en parametre
 	void InitializeFrom(const KWDatabase* database);
 
 	// Indique si l'objet est initialise
@@ -53,6 +52,12 @@ public:
 	const PLSTDatabaseTextFile* GetSTDatabase() const;
 	const PLMTDatabaseTextFile* GetMTDatabase() const;
 	const KWDatabase* GetDatabase() const;
+
+	// Utilisation d'une ligne d'entete
+	boolean GetHeaderLineUsed() const;
+
+	// Separateur de champs
+	char GetFieldSeparator() const;
 
 	// Libelles utilisateurs
 	const ALString GetClassLabel() const override;
@@ -100,7 +105,7 @@ public:
 	longint GetMinOpenNecessaryMemory() const;
 	longint GetMaxOpenNecessaryMemory() const;
 
-	// Memoire necessaire pour stocker le fichier d'une base en sortie a partir d'une base en lecture (0 sinon)
+	// Estimation de l'espace disque en sortie a partir de la base en lecture (0 sinon)
 	longint GetOutputNecessaryDiskSpace() const;
 
 	// Nombre maximum de taches elementaires qui devront etre traitees par les esclaves
@@ -117,16 +122,17 @@ public:
 	longint ComputeMemoryGuardMemoryLimit(longint lOpenGrantedMemory) const;
 
 	// Affichage des messages de bilan d'un traitement de base
-	//   . le libelle de la base permet de qualifier le type d'utilisation de la base ("Input database", "Output
-	//   database", ...) . le libelle des records permet de qualifier le type d'utilisation des records ("Read
-	//   records", "Written records", ...) . le nombre de records principal correspond au nombre d'enregistrements
-	//   physiques dans la base . le nombre d'objets principal, optionnel (-1 si ignore), correspond au nombre
-	//   d'objets selectionnes en lecture . les nombres de records secondaires, optionnels (NULL si ignores),
-	//   correspondent au nombre d'enregistrements physiques dans la base
-	//     (par base secondaire: -1 si base non ouverte)
+	// Les libelles qualifient la base ("Input database", "Output database", ...) et les enregistrements
+	// ("Read records", "Written records", ...).
+	// Le nombre de records principal correspond au nombre d'enregistrements physiques dans la base.
+	// Le nombre d'objets principal, optionnel (-1 si ignore), correspond au nombre d'objets selectionnes en lecture.
+	// Le vecteur de compteurs, optionnel (NULL si ignore), est indexe par les mappings et couvre soit tous les
+	// mappings natifs, soit tous les mappings de sortie (natifs puis derives).
+	// Un compteur positif ou nul donne le nombre d'enregistrements a afficher; -1 exclut le mapping du bilan.
+	// Le compteur principal est fourni separement; l'indice 0 du vecteur n'est pas affiche.
 	void DisplayAllTableMessages(const ALString& sDatabaseLabel, const ALString& sRecordLabel,
 				     longint lMainRecordNumber, longint lMainObjectNumber,
-				     LongintVector* lvSecondaryRecordNumbers);
+				     LongintVector* lvMappingRecordNumbers);
 
 	// Destruction de la base
 	void PhysicalDeleteDatabase();

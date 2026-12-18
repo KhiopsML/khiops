@@ -40,19 +40,32 @@ void PLDatabaseTextFile::Initialize(boolean bIsMultiTableTechnology)
 void PLDatabaseTextFile::InitializeFrom(const KWDatabase* database)
 {
 	KWClass* kwcDatabaseClass;
+	boolean bUseSingleTableTechnology;
 
 	require(database != NULL);
 
 	// Initialisation des bases de travail pour un traitement mono-table si c'est possible
 	// (une seule table et pas de cle; en presence de cle, il faut en effet detecter les doublons potentiels)
-	// En effet, dans ce cas, il n'y a pas besoin de pre-indexer la table d'entree pour la parallelisation
+	// En effet, dans ce cas, il n'y a pas besoin de pre-indexer la table pour la parallelisation.
 	kwcDatabaseClass = KWClassDomain::GetCurrentDomain()->LookupClass(database->GetClassName());
-	if (database->GetTableNumber() == 1 and kwcDatabaseClass->GetKeyAttributeNumber() == 0)
+	bUseSingleTableTechnology = database->GetTableNumber() == 1 and kwcDatabaseClass->GetKeyAttributeNumber() == 0;
+
+	// Une cible en mode derive conserve sa technologie multi-tables.
+	// La source reste libre d'utiliser l'optimisation mono-table, independamment de la cible.
+	if (bUseSingleTableTechnology and database->IsMultiTableTechnology() and
+	    cast(const KWMTDatabaseTextFile*, database)->GetDerivedTableMappingMode())
+		bUseSingleTableTechnology = false;
+
+	// Initialisation selon la technologie retenue
+	if (bUseSingleTableTechnology)
 		STInitializeFrom(database);
 	// Sinon, initialisation selon le type de base
 	else
 		DefaultInitializeFrom(database);
 	ensure(IsInitialized());
+	ensure(not database->IsMultiTableTechnology() or
+	       not cast(const KWMTDatabaseTextFile*, database)->GetDerivedTableMappingMode() or
+	       IsMultiTableTechnology());
 }
 
 boolean PLDatabaseTextFile::IsInitialized() const
@@ -119,9 +132,27 @@ const KWDatabase* PLDatabaseTextFile::GetDatabase() const
 		return plstDatabaseTextFile;
 }
 
+boolean PLDatabaseTextFile::GetHeaderLineUsed() const
+{
+	require(IsInitialized());
+	if (IsMultiTableTechnology())
+		return plmtDatabaseTextFile->GetHeaderLineUsed();
+	else
+		return plstDatabaseTextFile->GetHeaderLineUsed();
+}
+
+char PLDatabaseTextFile::GetFieldSeparator() const
+{
+	require(IsInitialized());
+	if (IsMultiTableTechnology())
+		return plmtDatabaseTextFile->GetFieldSeparator();
+	else
+		return plstDatabaseTextFile->GetFieldSeparator();
+}
+
 void PLDatabaseTextFile::DisplayAllTableMessages(const ALString& sDatabaseLabel, const ALString& sRecordLabel,
 						 longint lMainRecordNumber, longint lMainObjectNumber,
-						 LongintVector* lvSecondaryRecordNumbers)
+						 LongintVector* lvMappingRecordNumbers)
 {
 	KWDatabase* database;
 	PLMTDatabaseTextFile* mtDatabase;
@@ -133,8 +164,10 @@ void PLDatabaseTextFile::DisplayAllTableMessages(const ALString& sDatabaseLabel,
 	require(IsInitialized());
 	require(lMainRecordNumber >= 0);
 	require(-1 <= lMainObjectNumber and lMainObjectNumber <= lMainRecordNumber);
-	require(lvSecondaryRecordNumbers == NULL or lvSecondaryRecordNumbers->GetSize() == 1 or
-		IsMultiTableTechnology());
+	require(lvMappingRecordNumbers == NULL or lvMappingRecordNumbers->GetSize() == 1 or IsMultiTableTechnology());
+	require(lvMappingRecordNumbers == NULL or not IsMultiTableTechnology() or
+		lvMappingRecordNumbers->GetSize() == GetMTDatabase()->GetTableNumber() or
+		lvMappingRecordNumbers->GetSize() == GetMTDatabase()->GetOutputMappingNumber());
 
 	database = GetDatabase();
 	if (database->GetVerboseMode() and not database->GetSilentMode())
@@ -146,25 +179,26 @@ void PLDatabaseTextFile::DisplayAllTableMessages(const ALString& sDatabaseLabel,
 			sMainLabel += sTmp + "\tSelected records: " + LongintToReadableString(lMainObjectNumber);
 		AddSimpleMessage(sMainLabel);
 
-		// Parcours des tables pour collecter les messages physique
-		if (IsMultiTableTechnology() and lvSecondaryRecordNumbers != NULL)
+		// Le vecteur delimite les mappings a parcourir; un compteur nul reste un bilan a afficher
+		if (IsMultiTableTechnology() and lvMappingRecordNumbers != NULL)
 		{
 			mtDatabase = GetMTDatabase();
 			Global::ActivateErrorFlowControl();
-			for (i = 1; i < mtDatabase->GetTableNumber(); i++)
+			for (i = 1; i < lvMappingRecordNumbers->GetSize(); i++)
 			{
-				mapping = cast(KWMTDatabaseMapping*, mtDatabase->GetMultiTableMappings()->GetAt(i));
-
-				// Test si mapping correspond a une table source interne
-				if (not mtDatabase->IsReferencedClassMapping(mapping) and
-				    mapping->GetDataTableName() != "")
+				mapping = mtDatabase->GetOutputMappingAt(i);
+				if (not mapping->GetExternalTable() and mapping->GetDataTableName() != "" and
+				    lvMappingRecordNumbers->GetAt(i) >= 0)
 				{
-					// Test si nombre positif (-1 signifie que la base n'a pas ete ouverte)
-					if (lvSecondaryRecordNumbers->GetAt(i) >= 0)
+					if (i < mtDatabase->GetTableNumber())
 						AddSimpleMessage(
-						    sTmp + "  Table " + mapping->GetDataTableName() + " " +
-						    "Records: " +
-						    LongintToReadableString(lvSecondaryRecordNumbers->GetAt(i)));
+						    "  Table " + mapping->GetDataTableName() + " Records: " +
+						    LongintToReadableString(lvMappingRecordNumbers->GetAt(i)));
+					else
+						AddSimpleMessage(
+						    "  Derived table " + mapping->GetDataPath() + " (" +
+						    mapping->GetDataTableName() + ") Records: " +
+						    LongintToReadableString(lvMappingRecordNumbers->GetAt(i)));
 				}
 			}
 			Global::DesactivateErrorFlowControl();
@@ -202,15 +236,16 @@ boolean PLDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInclu
 			return plmtDatabaseTextFile->ComputeOpenInformation(bRead, bIncludingClassMemory, NULL);
 		else
 			return plmtDatabaseTextFile->ComputeOpenInformation(bRead, bIncludingClassMemory,
-									    outputDatabaseTextFile->GetMTDatabase());
+									    outputDatabaseTextFile->GetDatabase());
 	}
 	else
 	{
+		// La lecture mono-table reste compatible avec une cible multi-tables
 		if (outputDatabaseTextFile == NULL)
 			return plstDatabaseTextFile->ComputeOpenInformation(bRead, bIncludingClassMemory, NULL);
 		else
 			return plstDatabaseTextFile->ComputeOpenInformation(bRead, bIncludingClassMemory,
-									    outputDatabaseTextFile->GetSTDatabase());
+									    outputDatabaseTextFile->GetDatabase());
 	}
 }
 

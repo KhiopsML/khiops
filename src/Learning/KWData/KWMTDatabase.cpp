@@ -8,8 +8,12 @@ KWMTDatabase::KWMTDatabase()
 {
 	nSkippedRecordNumber = 0;
 	mappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
+
+	// Initialisation des mappings derives, desactives par defaut
 	derivedMappingManager.InitializeMainMapping(new KWMTDatabaseMapping);
 	bDerivedTableMappingMode = false;
+
+	// Initialisation du driver et des indicateurs de suivi
 	dataTableDriverCreator = new KWDataTableDriver;
 	lExternalTablesEncodingErrorNumber = 0;
 	nFreshness = 0;
@@ -24,7 +28,7 @@ KWMTDatabase::~KWMTDatabase()
 	int nReference;
 	KWMTDatabaseMapping* referenceMapping;
 
-	// Nettoyage prealable du mapping physique
+	// Nettoyage prealable des mappings physiques
 	assert(mappingManager.IsMainMappingInitialized());
 	DMTMPhysicalTerminateMapping(GetMainMapping());
 	for (nReference = 0; nReference < mappingManager.GetExternalRootMappingNumber(); nReference++)
@@ -32,6 +36,9 @@ KWMTDatabase::~KWMTDatabase()
 		referenceMapping = mappingManager.GetExternalRootMappingAt(nReference);
 		DMTMPhysicalTerminateMapping(referenceMapping);
 	}
+
+	// Nettoyage des mappings physiques derives
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
 	assert(objectReferenceResolver.GetClassNumber() == 0);
 
 	// Destruction du driver
@@ -88,6 +95,8 @@ int KWMTDatabase::Compare(const KWDatabase* kwdSource) const
 	// Comparaison du mapping
 	if (nCompare == 0)
 		nCompare = mappingManager.Compare(&kwmtdSource->mappingManager);
+
+	// Comparaison du mode et des mappings derives
 	if (nCompare == 0)
 		nCompare = CompareBoolean(GetDerivedTableMappingMode(), kwmtdSource->GetDerivedTableMappingMode());
 	if (nCompare == 0)
@@ -116,11 +125,15 @@ void KWMTDatabase::SetClassName(const ALString& sValue)
 
 	KWDatabase::SetClassName(sValue);
 
-	// Les mappings principaux natif et derive sont synchronises avec le nom de classe de la base.
+	// Synchronisation du mapping principal natif avec le nom de classe de la base
 	GetMainMapping()->SetClassName(sValue);
 	GetMainMapping()->SetOriginClassName(sValue);
+
+	// Synchronisation du mapping principal derive avec le meme nom de classe
 	derivedMappingManager.GetMainMapping()->SetClassName(sValue);
 	derivedMappingManager.GetMainMapping()->SetOriginClassName(sValue);
+
+	// Mise a jour de la fraicheur
 	nFreshness++;
 	ensure(GetClassName() == sValue);
 }
@@ -232,8 +245,11 @@ void KWMTDatabase::UpdateMultiTableMappings()
 	require(not IsOpenedForRead());
 	require(not IsOpenedForWrite());
 
-	// Nettoyage prealable du mapping physique
+	// Nettoyage prealable des mappings physiques
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+
+	// Nettoyage prealable des mappings physiques derives
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
 
 	// Recherche du dictionnaire associe a la base
 	mainClass = KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName());
@@ -372,6 +388,32 @@ KWMTDatabaseMapping* KWMTDatabase::LookupDerivedTableMapping(const ALString& sDa
 	return derivedMappingManager.LookupDerivedTableMapping(sDataPath);
 }
 
+int KWMTDatabase::GetOutputMappingNumber() const
+{
+	return GetTableNumber() + GetDerivedTableMappingNumber();
+}
+
+KWMTDatabaseMapping* KWMTDatabase::GetOutputMappingAt(int nIndex) const
+{
+	require(0 <= nIndex and nIndex < GetOutputMappingNumber());
+
+	if (nIndex < GetTableNumber())
+		return mappingManager.GetMappingAt(nIndex);
+	else
+		return derivedMappingManager.GetDerivedTableMappingAt(nIndex - GetTableNumber());
+}
+
+boolean KWMTDatabase::IsOutputMappingSelectedAt(int nIndex) const
+{
+	const KWMTDatabaseMapping* mapping;
+
+	require(0 <= nIndex and nIndex < GetOutputMappingNumber());
+
+	mapping = GetOutputMappingAt(nIndex);
+	return not mapping->GetExternalTable() and mapping->GetDataTableName() != "" and
+	       mapping->IsTerminalAttributeUsed();
+}
+
 const KWObjectReferenceResolver* KWMTDatabase::GetObjectReferenceSolver() const
 {
 	require(IsOpenedForRead());
@@ -445,17 +487,23 @@ boolean KWMTDatabase::CheckPartially(boolean bWriteOnly) const
 	// Verification de la validite des specifications de mapping
 	if (bOk)
 	{
-		// Verification de structure
+		// Verification de structure des mappings natifs
 		assert(mappingManager.IsMainMappingInitialized());
 		assert(mappingManager.GetMainClassName() != "");
 		assert(mappingManager.GetMainClassName() == GetClassName());
+
+		// Verification de structure des mappings derives
 		assert(derivedMappingManager.IsMainMappingInitialized());
 		assert(derivedMappingManager.GetMainClassName() == GetClassName());
 
 		// Verification du mapping
 		bOk = mappingManager.CheckPartially(bWriteOnly);
+
+		// Verification des mappings derives lorsque le mode est actif
 		if (bOk and GetDerivedTableMappingMode())
-			bOk = derivedMappingManager.CheckPartially(bWriteOnly);
+			bOk = derivedMappingManager.Check();
+
+		// Verification de l'unicite des noms de fichiers entre mappings natifs et derives
 		if (bOk)
 			bOk = CheckDataTableNameUniqueness();
 	}
@@ -624,6 +672,8 @@ longint KWMTDatabase::GetUsedMemory() const
 	if (dataTableDriverCreator != NULL)
 		lUsedMemory += dataTableDriverCreator->GetUsedMemory();
 	lUsedMemory += mappingManager.GetUsedMemory() - sizeof(KWMTDatabaseMappingManager);
+
+	// Memoire utilisee par les mappings derives
 	lUsedMemory += derivedMappingManager.GetUsedMemory() - sizeof(KWMTDatabaseDerivedMappingManager);
 
 	// Memoire utilisee par les objets references
@@ -653,12 +703,17 @@ longint KWMTDatabase::ComputeOpenNecessaryMemory(boolean bRead, boolean bIncludi
 
 	require(not IsOpenedForRead() and not IsOpenedForWrite());
 	require(kwcClass != NULL);
+	require(not bRead or not GetDerivedTableMappingMode());
 
 	// Appel de la methode ancetre
 	lNecessaryMemory = KWDatabase::ComputeOpenNecessaryMemory(bRead, bIncludingClassMemory);
 
 	// Nettoyage prealable
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+
+	// Nettoyage prealable des mappings physiques derives
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
+	assert(bRead or CheckWriteMappings());
 
 	// Initialisation recursive du mapping a partir de la table principale pour avoir des driver initialises
 	if (bRead)
@@ -672,21 +727,29 @@ longint KWMTDatabase::ComputeOpenNecessaryMemory(boolean bRead, boolean bIncludi
 		// En ecriture, on utile la classe logique
 		check(kwcClass);
 		DMTMPhysicalInitializeMapping(GetMainMapping(), kwcClass, false);
+
+		// Initialisation des mappings derives pour estimer la memoire de leurs drivers
+		DMTMPhysicalInitializeMapping(derivedMappingManager.GetMainMapping(), kwcClass, false);
 	}
 
-	// On complete par la taille demandee par le driver pour chaque table a ouvrir
-	for (i = 0; i < GetMultiTableMappings()->GetSize(); i++)
+	// Ajout de la memoire d'ouverture des drivers initialises pour le mode demande:
+	// - en lecture, ceux des tables natives a lire;
+	// - en ecriture, ceux des sorties natives et derivees selectionnees
+	for (i = 0; i < GetOutputMappingNumber(); i++)
 	{
-		mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+		mapping = GetOutputMappingAt(i);
 		driver = mapping->GetDataTableDriver();
 
-		// Memorisation du mapping si driver utilise
+		// Prise en compte du driver s'il est utilise
 		if (driver != NULL)
 			lNecessaryMemory += driver->ComputeOpenNecessaryMemory(bRead);
 	}
 
 	// Nettoyage final
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+
+	// Nettoyage final des mappings physiques derives
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
 	ensure(lNecessaryMemory >= 0);
 	return lNecessaryMemory;
 }
@@ -835,6 +898,88 @@ boolean KWMTDatabase::CheckObjectRuleConsistency(KWDerivationRule* rule) const
 	return bOk;
 }
 
+boolean KWMTDatabase::CheckWriteMappings() const
+{
+	KWMTDatabaseMapping* mapping;
+	KWClass* mappedClass;
+	KWAttribute* attribute;
+	int nMapping;
+	int nAttribute;
+
+	// La validite des specifications, y compris les fichiers autorises, releve des gestionnaires
+	if (not mappingManager.CheckPartially(true) or not derivedMappingManager.Check())
+		return false;
+
+	// Les mappings natifs ne doivent conserver ni driver ni liaison issus d'une initialisation precedente
+	for (nMapping = 0; nMapping < mappingManager.GetDataPathNumber(); nMapping++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, mappingManager.GetDataPathAt(nMapping));
+		if (mapping->GetDataTableDriver() != NULL or mapping->GetMappedAttributeLoadIndex().IsValid())
+		{
+			AddError("Data path " + mapping->GetObjectLabel() +
+				 " : Mapping execution state must be cleared before write initialization");
+			return false;
+		}
+	}
+
+	// Meme verification pour tous les mappings du gestionnaire derive, meme ceux sans attribut derive ou sans fichier
+	for (nMapping = 0; nMapping < derivedMappingManager.GetDataPathNumber(); nMapping++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, derivedMappingManager.GetDataPathAt(nMapping));
+		if (mapping->GetDataTableDriver() != NULL or mapping->GetMappedAttributeLoadIndex().IsValid())
+		{
+			AddError("Data path " + mapping->GetObjectLabel() +
+				 " : Mapping execution state must be cleared before write initialization");
+			return false;
+		}
+	}
+
+	// Verification des chemins des seules sorties derivees selectionnees
+	// Les branches natives dechargees restent valides et les fichiers derives inactifs ne sont pas contraints
+	for (nMapping = mappingManager.GetMappingNumber(); nMapping < GetOutputMappingNumber(); nMapping++)
+	{
+		// Ignorer les mappings sans fichier ou dont l'attribut terminal n'est pas utilise
+		if (not IsOutputMappingSelectedAt(nMapping))
+			continue;
+
+		// Parcours du chemin depuis sa classe d'origine pour verifier chaque relation intermediaire
+		mapping = GetOutputMappingAt(nMapping);
+		mappedClass = KWClassDomain::GetCurrentDomain()->LookupClass(mapping->GetOriginClassName());
+		for (nAttribute = 0; nAttribute < mapping->GetDataPathAttributeNumber(); nAttribute++)
+		{
+			// La compilation garantit la disponibilite des index des attributs
+			if (not mappedClass->IsCompiled())
+			{
+				AddError("Data path " + mapping->GetObjectLabel() + " : Dictionary " +
+					 mappedClass->GetName() + " must be compiled before write initialization");
+				return false;
+			}
+
+			// Un index interne valide ne suffit pas : la relation doit etre effectivement chargee
+			attribute = mappedClass->LookupAttribute(mapping->GetDataPathAttributeNameAt(nAttribute));
+			if (not attribute->GetLoaded() or not attribute->GetLoadIndex().IsValid())
+			{
+				AddError("Data path " + mapping->GetObjectLabel() + " : Variable " +
+					 attribute->GetName() + " in dictionary " + mappedClass->GetName() +
+					 " must be loaded with a valid index for a selected derived output");
+				return false;
+			}
+
+			// Poursuite du parcours dans la classe cible de la relation
+			mappedClass = attribute->GetClass();
+		}
+
+		// La classe terminale doit egalement etre compilee pour initialiser son driver de sortie
+		if (not mappedClass->IsCompiled())
+		{
+			AddError("Data path " + mapping->GetObjectLabel() + " : Output dictionary " +
+				 mappedClass->GetName() + " must be compiled before write initialization");
+			return false;
+		}
+	}
+	return true;
+}
+
 KWDataTableDriver* KWMTDatabase::CreateDataTableDriver(KWMTDatabaseMapping* mapping) const
 {
 	require(mapping != NULL);
@@ -968,6 +1113,7 @@ boolean KWMTDatabase::PhysicalOpenForRead()
 	longint lTotalExternalObjectNumber;
 	boolean bMemoryLimitReached;
 
+	require(not GetDerivedTableMappingMode());
 	require(Check());
 	require(CheckObjectConsistency());
 
@@ -1011,13 +1157,18 @@ boolean KWMTDatabase::PhysicalOpenForWrite()
 
 	// Nettoyage prealable
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
 	nSkippedRecordNumber = 0;
+	assert(CheckWriteMappings());
 
-	// Initialisation recursive du mapping a partir de la table principale
+	// Initialisation recursive des mappings natifs et derives
 	DMTMPhysicalInitializeMapping(GetMainMapping(), kwcClass, false);
+	DMTMPhysicalInitializeMapping(derivedMappingManager.GetMainMapping(), kwcClass, false);
 
-	// Ouverture recursive des tables a partir de la table principale
+	// Ouverture recursive des tables natives puis derivees
 	bOk = DMTMPhysicalOpenForWrite(GetMainMapping());
+	if (bOk)
+		bOk = DMTMPhysicalOpenForWrite(derivedMappingManager.GetMainMapping());
 	return bOk;
 }
 
@@ -1081,6 +1232,10 @@ void KWMTDatabase::PhysicalWrite(const KWObject* kwoObject)
 {
 	// Ecriture d'un enregistrement de la table principale
 	DMTMPhysicalWrite(GetMainMapping(), kwoObject);
+
+	// Ecriture des occurrences des relations derivees apres l'ecriture native
+	if (not bIsError and GetDerivedTableMappingMode())
+		DMTMPhysicalWrite(derivedMappingManager.GetMainMapping(), kwoObject);
 }
 
 boolean KWMTDatabase::PhysicalClose()
@@ -1089,6 +1244,12 @@ boolean KWMTDatabase::PhysicalClose()
 
 	// Fermeture de la base et de toutes ses sous-bases
 	bOk = DMTMPhysicalClose(GetMainMapping());
+
+	// Fermeture des mappings derives ouverts en ecriture, meme apres un echec de fermeture native
+	if (IsOpenedForWrite())
+		bOk = DMTMPhysicalClose(derivedMappingManager.GetMainMapping()) and bOk;
+
+	// Reinitialisation du nombre d'enregistrements sautes
 	nSkippedRecordNumber = 0;
 
 	// Destruction des objets references
@@ -1098,8 +1259,13 @@ boolean KWMTDatabase::PhysicalClose()
 
 void KWMTDatabase::PhysicalDeleteDatabase()
 {
+	require(CheckWriteMappings());
+
 	// Destruction des tables de la hierarchie principale, hors classe referencees
 	DMTMPhysicalDeleteDatabase(GetMainMapping());
+
+	// Destruction des tables de la hierarchie derivee
+	DMTMPhysicalDeleteDatabase(derivedMappingManager.GetMainMapping());
 }
 
 longint KWMTDatabase::GetPhysicalEstimatedObjectNumber()
@@ -1972,39 +2138,45 @@ longint KWMTDatabase::ComputeEstimatedNecessaryMemoryForReferenceObjects()
 
 void KWMTDatabase::DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, KWClass* mappedClass, boolean bRead)
 {
+	InternalDMTMPhysicalInitializeMapping(mapping, mappedClass, bRead);
+}
+
+boolean KWMTDatabase::InternalDMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, KWClass* mappedClass,
+							    boolean bRead)
+{
 	int i;
 	ALString sAttributeName;
 	KWAttribute* attribute;
 	KWDataTableDriver* mappedDataTableDriver;
 	KWMTDatabaseMapping* componentMapping;
 	int nDataPathAttributeNumber;
-	boolean bHasValidComponent;
+	boolean bHasDriver = false;
 
 	require(mapping != NULL);
-	require(mappedClass != NULL);
+	require(mappedClass != NULL and mappedClass->IsCompiled());
+	require(mapping->GetClassName() == mappedClass->GetName());
+	require(mapping->GetDataTableDriver() == NULL);
+	require(not mapping->GetMappedAttributeLoadIndex().IsValid());
 
 	// Recherche du nombre d'attributs dans le chemin de donnees du mapping
 	nDataPathAttributeNumber = mapping->GetDataPathAttributeNumber();
 
-	// Cas ou le mapping est un mapping de classe, sans chemin d'attributs
-	if (nDataPathAttributeNumber == 0)
+	// En lecture, le mapping principal garde un driver meme sans fichier pour les diagnostics d'ouverture
+	// En ecriture, un driver est cree uniquement si un nom de fichier est renseigne
+	if (bRead or mapping->GetDataTableName() != "")
 	{
-		assert(mapping->GetDataPathAttributeNames() == "");
-		assert(mapping->GetClassName() == mappedClass->GetName());
-		assert(mapping->GetDataTableDriver() == NULL);
-
-		// Le driver est cree en lecture ou lorsqu'un fichier de sortie est specifie.
-		if (bRead or mapping->GetDataTableName() != "")
-		{
-			mappedDataTableDriver = CreateDataTableDriver(mapping);
-			mapping->SetDataTableDriver(mappedDataTableDriver);
-			mappedDataTableDriver->SetClass(mappedClass);
-			mappedDataTableDriver->SetDataTableName(mapping->GetDataTableName());
-		}
+		mappedDataTableDriver = CreateDataTableDriver(mapping);
+		mapping->SetDataTableDriver(mappedDataTableDriver);
+		mappedDataTableDriver->SetClass(mappedClass);
+		mappedDataTableDriver->SetDataTableName(mapping->GetDataTableName());
+		if (not bRead)
+			mappedDataTableDriver->SetDenseOutputFormat(GetDenseOutputFormat());
+		bHasDriver = true;
 	}
+
 	// En lecture (dans le domaine classe physique), la classe mappee doit avoir les attributs cle en load
-	assert(nDataPathAttributeNumber == 0 or mappedClass->GetDomain() == kwcClass->GetDomain() or
-	       mapping->GetDataTableDriver()->GetClass()->IsKeyLoaded());
+	assert(not bRead or nDataPathAttributeNumber == 0 or mappedClass->GetDomain() == kwcClass->GetDomain() or
+	       mappedClass->IsKeyLoaded());
 
 	// Parametrage du mapping de la composition, si necessaire en lecture, toujours en ecriture
 	if (mappedClass->IsKeyLoaded() or not bRead)
@@ -2014,67 +2186,32 @@ void KWMTDatabase::DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, K
 		{
 			componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
 			assert(componentMapping->GetDataPathAttributeNumber() == nDataPathAttributeNumber + 1);
-			assert(componentMapping->GetDataTableDriver() == NULL);
-			assert(not componentMapping->GetMappedAttributeLoadIndex().IsValid());
 
 			// Recherche de l'index de l'attribut mappe, s'il est present dans la classe physique
 			sAttributeName = componentMapping->GetDataPathAttributeNameAt(nDataPathAttributeNumber);
 			attribute = mappedClass->LookupAttribute(sAttributeName);
 			assert(attribute == NULL or attribute->GetClass() != NULL);
 
-			// Parametrage du mapping si la classe mappee est indexable; en ecriture, le fichier de cette
-			// table peut etre omis, pour permettre d'atteindre d'eventuels descendants exportes malgre tout
-			if ((not bRead or componentMapping->GetDataTableName() != "") and attribute != NULL and
-			    attribute->GetClass()->GetKeyAttributeNumber() > 0 and attribute->GetLoaded())
+			// En lecture, seules les tables renseignees et indexables sont parcourues
+			// En ecriture, une relation chargee peut mener a une sortie sans fichier propre ni cle
+			if (attribute != NULL and attribute->GetLoaded() and
+			    (not bRead or (componentMapping->GetDataTableName() != "" and
+					   attribute->GetClass()->GetKeyAttributeNumber() > 0)))
 			{
 				assert(KWType::IsRelation(attribute->GetType()));
 
-				// Creation d'un driver de table si un fichier est specifie pour ce mapping,
-				// ayant par defaut les memes caracteristiques que la base courante
-				if (componentMapping->GetDataTableName() != "")
+				// L'index et le type ne sont retenus que si la sous-arborescence contient un driver
+				if (InternalDMTMPhysicalInitializeMapping(componentMapping, attribute->GetClass(),
+									  bRead))
 				{
-					mappedDataTableDriver = CreateDataTableDriver(componentMapping);
-					componentMapping->SetDataTableDriver(mappedDataTableDriver);
-
-					// Specialisation du parametrage: attribute->GetClass() appartient au domaine de mappedClass,
-					// c'est-a-dire le domaine physique en lecture, le domaine des dictionnaires en ecriture
-					mappedDataTableDriver->SetClass(attribute->GetClass());
-					mappedDataTableDriver->SetDataTableName(componentMapping->GetDataTableName());
-				}
-
-				// Parametrage de l'attribut mappe
-				componentMapping->SetMappedAttributeLoadIndex(attribute->GetLoadIndex());
-				componentMapping->SetMappedAttributeType(attribute->GetType());
-
-				// Propagation aux sous-composants, meme sans fichier de sortie pour ce mapping,
-				// pour atteindre d'eventuels descendants exportes
-				DMTMPhysicalInitializeMapping(componentMapping, attribute->GetClass(), bRead);
-			}
-		}
-
-		// En ecriture, si ce mapping n'a pas de fichier de sortie, elaguer sa branche si aucun de ses composants
-		// directs n'est valide. Comme ceux-ci viennent d'etre traites recursivement ci-dessus (parcours en
-		// post-ordre), leur validite resume deja toute leur propre sous-arborescence: un composant reste valide
-		// s'il a lui-meme un fichier de sortie, ou si l'un quelconque de ses descendants en a un
-		if (not bRead and nDataPathAttributeNumber > 0 and mapping->GetDataTableDriver() == NULL)
-		{
-			// Recherche d'au moins un composant valide
-			bHasValidComponent = false;
-			for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
-			{
-				componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
-				if (componentMapping->GetMappedAttributeLoadIndex().IsValid())
-				{
-					bHasValidComponent = true;
-					break;
+					componentMapping->SetMappedAttributeLoadIndex(attribute->GetLoadIndex());
+					componentMapping->SetMappedAttributeType(attribute->GetType());
+					bHasDriver = true;
 				}
 			}
-
-			// Elagage si aucun composant valide n'a ete trouve
-			if (not bHasValidComponent)
-				mapping->ResetMappedAttributeLoadIndex();
 		}
 	}
+	return bHasDriver;
 }
 
 void KWMTDatabase::DMTMPhysicalTerminateMapping(KWMTDatabaseMapping* mapping)
@@ -2084,32 +2221,45 @@ void KWMTDatabase::DMTMPhysicalTerminateMapping(KWMTDatabaseMapping* mapping)
 
 	require(mapping != NULL);
 
-	// Destruction du driver de table
-	if (mapping->GetDataTableDriver() != NULL)
-	{
-		assert(not mapping->GetDataTableDriver()->IsOpenedForRead() and
-		       not mapping->GetDataTableDriver()->IsOpenedForWrite());
-		mapping->GetDataTableDriver()->SetClass(NULL);
-		delete mapping->GetDataTableDriver();
-		mapping->SetDataTableDriver(NULL);
-	}
+	assert(mapping->GetDataTableDriver() == NULL or (not mapping->GetDataTableDriver()->IsOpenedForRead() and
+							 not mapping->GetDataTableDriver()->IsOpenedForWrite()));
 
-	// Reinitialisation de l'index de l'attribut mappe
-	mapping->ResetMappedAttributeLoadIndex();
-
-	// Destruction du dernier objet lu en cours si necessaire
-	if (mapping->GetLastReadObject() != NULL)
-	{
-		delete mapping->GetLastReadObject();
-		mapping->SetLastReadObject(NULL);
-	}
-	mapping->CleanLastReadKey();
+	// Destruction du driver et reinitialisation des informations de chargement et de lecture du mapping courant
+	InternalDMTMPhysicalReleaseMappingResources(mapping);
 
 	// Propagation aux mappings de la composition
 	for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
 	{
 		componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
 		DMTMPhysicalTerminateMapping(componentMapping);
+	}
+}
+
+void KWMTDatabase::InternalDMTMPhysicalReleaseMappingResources(KWMTDatabaseMapping* mapping)
+{
+	require(mapping != NULL);
+
+	// Destruction du driver de table
+	if (mapping->GetDataTableDriver() != NULL)
+	{
+		mapping->GetDataTableDriver()->SetClass(NULL);
+		delete mapping->GetDataTableDriver();
+		mapping->SetDataTableDriver(NULL);
+	}
+
+	// Reinitialisation de l'index de chargement et du type de l'attribut mappe
+	mapping->ResetMappedAttributeLoadIndex();
+	mapping->SetMappedAttributeType(KWType::Unknown);
+
+	// Nettoyage de l'etat de lecture, reserve aux mappings natifs
+	if (not mapping->GetDerivedPath())
+	{
+		if (mapping->GetLastReadObject() != NULL)
+		{
+			delete mapping->GetLastReadObject();
+			mapping->SetLastReadObject(NULL);
+		}
+		mapping->CleanLastReadKey();
 	}
 }
 
@@ -2210,7 +2360,7 @@ boolean KWMTDatabase::DMTMPhysicalOpenForWrite(KWMTDatabaseMapping* mapping)
 
 	require(mapping != NULL);
 
-	// En ecriture, un driver non nul garantit qu'un fichier de sortie est specifie (voir DMTMPhysicalInitializeMapping).
+	// En ecriture, un driver non nul garantit qu'un fichier de sortie est specifie
 	bOk = true;
 	mappedDataTableDriver = mapping->GetDataTableDriver();
 	if (mappedDataTableDriver != NULL)
@@ -2218,7 +2368,8 @@ boolean KWMTDatabase::DMTMPhysicalOpenForWrite(KWMTDatabaseMapping* mapping)
 		assert(mappedDataTableDriver->GetDataTableName() != "");
 		assert(not mappedDataTableDriver->IsOpenedForRead() and not mappedDataTableDriver->IsOpenedForWrite());
 		bOk = mappedDataTableDriver->OpenForWrite();
-		mapping->CleanLastReadKey();
+		if (not mapping->GetDerivedPath())
+			mapping->CleanLastReadKey();
 	}
 
 	// Parcours des composants traversables, meme sans fichier propre, pour ouvrir d'eventuels descendants exportes.
@@ -2259,24 +2410,9 @@ boolean KWMTDatabase::DMTMPhysicalClose(KWMTDatabaseMapping* mapping)
 			bOk = mappedDataTableDriver->Close() and bOk;
 	}
 
-	// Destruction du driver
-	if (mappedDataTableDriver != NULL)
-	{
-		mappedDataTableDriver->SetClass(NULL);
-		delete mappedDataTableDriver;
-		mapping->SetDataTableDriver(NULL);
-	}
-
-	// Reinitialisation de l'index de l'attribut mappe
-	mapping->ResetMappedAttributeLoadIndex();
-
-	// Destruction du dernier objet lu en cours si necessaire
-	if (mapping->GetLastReadObject() != NULL)
-	{
-		delete mapping->GetLastReadObject();
-		mapping->SetLastReadObject(NULL);
-	}
-	mapping->CleanLastReadKey();
+	// Destruction du driver et reinitialisation des informations de chargement et de lecture du mapping courant,
+	// meme apres un echec de fermeture
+	InternalDMTMPhysicalReleaseMappingResources(mapping);
 
 	// Propagation aux mappings de la composition
 	for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
@@ -2686,19 +2822,26 @@ void KWMTDatabase::DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObjec
 	require(mapping != NULL);
 	require(kwoObject != NULL);
 
+	// Ne pas poursuivre les ecritures apres une erreur
+	if (bIsError)
+		return;
+
 	// Ecriture uniquement si un fichier est associe au mapping
 	mappedDataTableDriver = mapping->GetDataTableDriver();
 	if (mappedDataTableDriver != NULL)
 	{
 		assert(mappedDataTableDriver->IsOpenedForWrite());
+		assert(mappedDataTableDriver->GetClass() == kwoObject->GetClass());
 		mappedDataTableDriver->Write(kwoObject);
-		if (not bIsError)
-			mappedDataTableDriver->SetUsedRecordNumber(mappedDataTableDriver->GetUsedRecordNumber() + 1);
 		bIsError = bIsError or mappedDataTableDriver->IsError();
+		if (bIsError)
+			return;
+		mappedDataTableDriver->SetUsedRecordNumber(mappedDataTableDriver->GetUsedRecordNumber() + 1);
 	}
 
 	// Parcours des composants traversables (MappedAttributeLoadIndex valide), meme sans fichier pour cette
-	// table intermediaire, pour ecrire d'eventuels descendants exportes
+	// table intermediaire, pour ecrire d'eventuels descendants exportes, natifs ou derives
+	// Les valeurs sont deja calculees; les objets restent empruntes et les occurrences ne sont pas dedupliquees
 	for (i = 0; i < mapping->GetComponents()->GetSize(); i++)
 	{
 		componentMapping = cast(KWMTDatabaseMapping*, mapping->GetComponents()->GetAt(i));
@@ -2715,8 +2858,9 @@ void KWMTDatabase::DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObjec
 				if (kwoSubObject != NULL)
 					DMTMPhysicalWrite(componentMapping, kwoSubObject);
 			}
-			else if (componentMapping->GetMappedAttributeType() == KWType::ObjectArray)
+			else
 			{
+				assert(componentMapping->GetMappedAttributeType() == KWType::ObjectArray);
 				oaSubObjectArray =
 				    kwoObject->GetObjectArrayValueAt(componentMapping->GetMappedAttributeLoadIndex());
 				if (oaSubObjectArray != NULL)
@@ -2729,9 +2873,17 @@ void KWMTDatabase::DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObjec
 						// DMTMPhysicalWrite
 						if (kwoSubObject != NULL)
 							DMTMPhysicalWrite(componentMapping, kwoSubObject);
+
+						// Arret si erreur
+						if (bIsError)
+							break;
 					}
 				}
 			}
 		}
+
+		// Arret si erreur
+		if (bIsError)
+			break;
 	}
 }

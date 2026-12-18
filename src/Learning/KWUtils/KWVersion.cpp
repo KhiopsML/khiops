@@ -682,6 +682,9 @@ boolean GetDerivedTableDeploymentMode()
 			bDerivedTableDeploymentMode = true;
 		else if (sDerivedTableDeploymentMode == "false")
 			bDerivedTableDeploymentMode = false;
+		// En mode expert, on passe a true, pour assurer que LearningTest exploite ce mode
+		else
+			bDerivedTableDeploymentMode = GetLearningExpertMode();
 
 		// Memorisation du flag d'initialisation
 		bIsInitialized = true;

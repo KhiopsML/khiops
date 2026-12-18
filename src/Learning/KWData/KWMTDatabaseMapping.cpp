@@ -126,6 +126,14 @@ boolean KWMTDatabaseMappingManager::CheckPartially(boolean bWriteOnly) const
 			mapping = GetMappingAt(nMapping);
 			assert(mapping->Check());
 
+			// Les data paths des mappings natifs ne doivent contenir aucun attribut derive
+			if (mapping->GetDerivedPath())
+			{
+				bOk = false;
+				AddError("Data path " + mapping->GetObjectLabel() +
+					 " : Derived path in native mappings");
+			}
+
 			// Verification de l'unicite des noms de tables utilises
 			if (mapping->GetDataTableName() != "")
 			{
@@ -183,6 +191,12 @@ int KWMTDatabaseDerivedMappingManager::GetDerivedTableMappingNumber() const
 	return oaDerivedTableMappings.GetSize();
 }
 
+KWMTDatabaseMapping* KWMTDatabaseDerivedMappingManager::GetDerivedTableMappingAt(int nIndex) const
+{
+	require(0 <= nIndex and nIndex < GetDerivedTableMappingNumber());
+	return cast(KWMTDatabaseMapping*, oaDerivedTableMappings.GetAt(nIndex));
+}
+
 ObjectArray* KWMTDatabaseDerivedMappingManager::GetDerivedTableMappings()
 {
 	return &oaDerivedTableMappings;
@@ -223,14 +237,14 @@ void KWMTDatabaseDerivedMappingManager::CopyFrom(const KWDataPathManager* aSourc
 
 	require(aSource != NULL);
 
-	// Specialisation de la source, pour acceder a sa vue des mappings derives
+	// Specialisation de la source, pour acceder a son tableau des mappings derives
 	derivedSource = cast(const KWMTDatabaseDerivedMappingManager*, aSource);
 
-	// Copie du graphe complet des data paths
+	// Copie de tous les data paths
 	oaDerivedTableMappings.RemoveAll();
 	KWDataPathManager::CopyFrom(aSource);
 
-	// Reconstruction de la vue des mappings derives par correspondance avec celle de la source, et non par appel a
+	// Reconstruction du tableau des mappings derives par correspondance avec celui de la source, et non par appel a
 	// RebuildDerivedTableMappingsView, qui reevaluerait l'utilisation des attributs terminaux. Cette reevaluation
 	// (IsTerminalAttributeUsed, via Check) se fait necessairement par rapport au domaine de classes courant, qui
 	// n'est pas forcement celui pour lequel la source a ete calculee (par exemple domaine temporaire de
@@ -253,7 +267,7 @@ void KWMTDatabaseDerivedMappingManager::Reset()
 	KWDataPathManager::Reset();
 }
 
-boolean KWMTDatabaseDerivedMappingManager::CheckPartially(boolean bWriteOnly) const
+boolean KWMTDatabaseDerivedMappingManager::Check() const
 {
 	boolean bOk;
 	ObjectDictionary odDataTableNames;
@@ -262,9 +276,9 @@ boolean KWMTDatabaseDerivedMappingManager::CheckPartially(boolean bWriteOnly) co
 	int nDerivedMapping;
 
 	// Methode ancetre
-	bOk = Check();
+	bOk = KWDataPathManager::Check();
 
-	// Verification des specifications de tous les mappings du graphe
+	// Verification des specifications de tous les mappings
 	if (bOk)
 	{
 		for (nMapping = 0; nMapping < oaDataPaths.GetSize(); nMapping++)
@@ -272,13 +286,21 @@ boolean KWMTDatabaseDerivedMappingManager::CheckPartially(boolean bWriteOnly) co
 			mapping = cast(KWMTDatabaseMapping*, oaDataPaths.GetAt(nMapping));
 			assert(mapping->Check());
 
-			// En mode ecriture, les mappings externes non derives ne doivent pas etre renseignes
-			if (bWriteOnly and mapping->GetDataTableName() != "" and mapping->GetExternalTable() and
-			    not mapping->GetDerivedPath())
+			// Ce gestionnaire ne doit contenir aucun mapping de table externe
+			if (mapping->GetExternalTable())
 			{
 				bOk = false;
-				AddError("Data path " + mapping->GetObjectLabel() + " : External data table " +
-					 mapping->GetDataTableName() + " should not be specified for output database");
+				AddError("Data path " + mapping->GetObjectLabel() +
+					 " : External table in derived mappings");
+			}
+
+			// Les data paths sans attribut derive permettent seulement d'acceder aux tables derivees
+			if (mapping->GetDataTableName() != "" and not mapping->GetDerivedPath())
+			{
+				bOk = false;
+				AddError("Data path " + mapping->GetObjectLabel() +
+					 " : Output file should not be specified for a data path without a derived "
+					 "table or entity");
 			}
 		}
 
@@ -338,7 +360,7 @@ void KWMTDatabaseDerivedMappingManager::RebuildDerivedTableMappingsView()
 
 	require(oaDerivedTableMappings.GetSize() == 0);
 
-	// Parcours du graphe complet pour constituer la vue des mappings derives correspondant aux attributs terminaux utilises.
+	// Parcours de tous les mappings pour retenir les data paths derives dont tous les attributs sont utilises
 	for (i = 0; i < oaDataPaths.GetSize(); i++)
 	{
 		mapping = cast(KWMTDatabaseMapping*, oaDataPaths.GetAt(i));
@@ -348,4 +370,75 @@ void KWMTDatabaseDerivedMappingManager::RebuildDerivedTableMappingsView()
 			oaDerivedTableMappings.Add(mapping);
 		}
 	}
+}
+
+void KWMTDatabaseDerivedMappingManager::ImportMappings(ObjectArray* oaMappings, const StringVector* svPublicDataPaths)
+{
+	KWMTDatabaseMapping* mapping;
+	int i;
+
+	require(oaMappings != NULL);
+	require(svPublicDataPaths != NULL);
+
+	// Reconstruction des liens entre mappings a partir des data paths, sans consulter les dictionnaires
+	ImportDataPaths(oaMappings);
+	assert(GetExternalRootDataPathNumber() == 0);
+
+	// Les mappings derives sont conserves dans l'ordre des data paths fournis, sans consulter les dictionnaires
+	for (i = 0; i < svPublicDataPaths->GetSize(); i++)
+	{
+		mapping = cast(KWMTDatabaseMapping*, LookupDataPath(svPublicDataPaths->GetAt(i)));
+		assert(mapping != NULL and mapping->GetDerivedPath());
+		oaDerivedTableMappings.Add(mapping);
+	}
+}
+
+///////////////////////////////////////////////////////////////////////
+// Implementation de la classe PLShared_MTDatabaseMapping
+
+PLShared_MTDatabaseMapping::PLShared_MTDatabaseMapping() {}
+
+PLShared_MTDatabaseMapping::~PLShared_MTDatabaseMapping() {}
+
+void PLShared_MTDatabaseMapping::SerializeObject(PLSerializer* serializer, const Object* o) const
+{
+	const KWMTDatabaseMapping* mapping;
+
+	require(serializer != NULL and serializer->IsOpenForWrite());
+	require(o != NULL);
+
+	// Serialisation des specifications du mapping, natif ou derive, sans consulter les dictionnaires
+	mapping = cast(const KWMTDatabaseMapping*, o);
+	assert(mapping->svAttributeNames.GetSize() == mapping->ivAttributeTypes.GetSize());
+	serializer->PutBoolean(mapping->GetExternalTable());
+	serializer->PutBoolean(mapping->GetDerivedPath());
+	serializer->PutString(mapping->GetOriginClassName());
+	serializer->PutString(mapping->GetClassName());
+	serializer->PutStringVector(&mapping->svAttributeNames);
+	serializer->PutIntVector(&mapping->ivAttributeTypes);
+	serializer->PutString(mapping->GetDataTableName());
+}
+
+void PLShared_MTDatabaseMapping::DeserializeObject(PLSerializer* serializer, Object* o) const
+{
+	KWMTDatabaseMapping* mapping;
+
+	require(serializer != NULL and serializer->IsOpenForRead());
+	require(o != NULL);
+
+	// Lecture des specifications dans un nouveau mapping; les composants seront relies par le gestionnaire
+	mapping = cast(KWMTDatabaseMapping*, o);
+	mapping->SetExternalTable(serializer->GetBoolean());
+	mapping->SetDerivedPath(serializer->GetBoolean());
+	mapping->SetOriginClassName(serializer->GetString());
+	mapping->SetClassName(serializer->GetString());
+	serializer->GetStringVector(&mapping->svAttributeNames);
+	serializer->GetIntVector(&mapping->ivAttributeTypes);
+	mapping->SetDataTableName(serializer->GetString());
+	assert(mapping->svAttributeNames.GetSize() == mapping->ivAttributeTypes.GetSize());
+}
+
+Object* PLShared_MTDatabaseMapping::Create() const
+{
+	return new KWMTDatabaseMapping;
 }

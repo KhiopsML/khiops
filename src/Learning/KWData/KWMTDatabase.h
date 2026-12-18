@@ -19,7 +19,7 @@
 // Expose separement les mappings des chemins contenant une relation derivee.
 // Gere la lecture des tables principales et le chargement des objets references.
 // Resout les relations vers les objets des tables externes.
-// L'ecriture physique reste limitee aux mappings natifs.
+// Ecrit les tables natives et les tables derivees lorsque leur mode est actif.
 class KWMTDatabase : public KWDatabase
 {
 public:
@@ -77,22 +77,20 @@ public:
 	// Indique si un mapping correspond a une classe referencee
 	boolean IsReferencedClassMapping(const KWMTDatabaseMapping* mapping) const;
 
-	// Mise a jour du mapping par analyse de la structure du dictionnaire
-	// Creation des mappings inexistant, supression des mapping superflus,
-	// on garde les mappings existants coherents
+	// Mise a jour des mappings natifs et, si leur mode est actif, derives par analyse du dictionnaire
+	// Creation des mappings manquants, suppression des mappings superflus
+	// et conservation des specifications des mappings existants coherents
 	void UpdateMultiTableMappings();
 
 	///////////////////////////////////////////////////////////
-	// Acces aux mappings des chemins de donnees contenant une relation derivee
-	// Ces mappings sont distincts de ceux des tables d'entree.
-	// Ils couvrent les chemins de donnees entierement utilises qui contiennent au moins une relation derivee,
-	// y compris leurs descendants natifs.
-	// Les chemins s'arretent avant les references aux tables externes, qui restent utilisables dans les calculs.
-	// Ils permettent de preparer le parametrage des noms de fichiers de sortie associes a ces chemins.
-	// Ce service optionnel est inactif par defaut: aucun mapping derive n'est alors disponible.
-	// Sa desactivation efface les specifications associees.
+	// Parametrage et ecriture des mappings derives
+	// Chemins entierement utilises contenant une relation derivee, y compris leurs descendants natifs
+	// Les chemins s'arretent avant les references aux tables externes
+	// Mappings actualises par UpdateMultiTableMappings, comme les mappings natifs
+	// Mode reserve aux bases cibles de transfert, inactif par defaut
+	// Sa desactivation efface les specifications derivees
 
-	// Activation de la gestion des mappings derives
+	// Mode reserve aux bases cibles de transfert: parametrage et ecriture des mappings derives, sans lecture
 	void SetDerivedTableMappingMode(boolean bValue);
 	boolean GetDerivedTableMappingMode() const;
 
@@ -104,6 +102,19 @@ public:
 
 	// Recherche d'un mapping derive par son chemin de donnees.
 	KWMTDatabaseMapping* LookupDerivedTableMapping(const ALString& sDataPath) const;
+
+	///////////////////////////////////////////////////////////
+	// Acces a tous les mappings de sortie, selectionnes ou non
+	// Les GetTableNumber() premiers mappings sont natifs, les suivants sont derives
+
+	// Nombre total de mappings natifs et derives disponibles
+	int GetOutputMappingNumber() const;
+
+	// Acces au mapping d'indice nIndex, selectionne ou non pour l'ecriture
+	KWMTDatabaseMapping* GetOutputMappingAt(int nIndex) const;
+
+	// Indique si le mapping a un fichier specifie, n'est pas externe et a un chemin entierement utilise
+	boolean IsOutputMappingSelectedAt(int nIndex) const;
 
 	///////////////////////////////////////////////////////////
 	// Services avances
@@ -161,6 +172,11 @@ protected:
 	// des objets physiques en objet logiques
 	boolean CheckObjectConsistency() const;
 	boolean CheckObjectRuleConsistency(KWDerivationRule* rule) const;
+
+	// Verification des specifications et de l'etat des mappings avant initialisation en ecriture
+	// Verifie que les drivers sont absents et que les index des attributs mappes sont invalides
+	// Seuls les chemins des sorties derivees selectionnees doivent etre entierement charges
+	boolean CheckWriteMappings() const;
 
 	// Creation de driver, a l'usage des mappings des tables principales et secondaires
 	virtual KWDataTableDriver* CreateDataTableDriver(KWMTDatabaseMapping* mapping) const;
@@ -251,18 +267,31 @@ protected:
 	// l'implmentation des bases multi-tables. La classe KWMTDatabaseMapping sert
 	// essentiellement a memoriser les donnees, et a parmettre leur edition a l'interface
 
-	// Initialisation et terminaison d'un mapping physique
-	// en creant les driver de bases de donnees pour chaque mapping (bRead: true pour Read, false pour Write)
-	// Propagation recursive sur les sous-mapping de la composition
-	// En ecriture, un mapping peut etre traversable (MappedAttributeLoadIndex valide) sans avoir son propre
-	// fichier de sortie (GetDataTableDriver() == NULL), pour atteindre d'eventuels descendants exportes
+	// Initialise recursivement une hierarchie native ou derivee (bRead: true pour Read, false pour Write)
+	// En ecriture, seuls les attributs charges menant a un fichier gardent un index et un type mappes,
+	// meme si les mappings intermediaires n'ont pas de fichier propre; aucune cle n'est exigee par le parcours
 	void DMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, KWClass* mappedClass, boolean bRead);
+
+	// Implementation recursive interne de l'initialisation
+	// Renvoie la presence d'un driver dans la sous-arborescence pour elaguer les branches sans sortie
+	boolean InternalDMTMPhysicalInitializeMapping(KWMTDatabaseMapping* mapping, KWClass* mappedClass,
+						      boolean bRead);
+
+	// Termine toute la hierarchie native ou derivee, y compris les branches non selectionnees
+	// Detruit les drivers fermes, reinitialise l'index et le type des attributs mappes
+	// et nettoie l'etat de lecture
 	void DMTMPhysicalTerminateMapping(KWMTDatabaseMapping* mapping);
+
+	// Detruit le driver, reinitialise l'index et le type de l'attribut mappe
+	// et nettoie les objets et cles memorises pour la lecture, sans recursion
+	// Le driver doit etre ferme ou sa fermeture avoir deja ete tentee
+	void InternalDMTMPhysicalReleaseMappingResources(KWMTDatabaseMapping* mapping);
 
 	// Ouverture et fermeture d'une table de mapping
 	// Propagation recursive sur les sous-mapping de la composition
-	// En ecriture, seuls les mappings traversables sont parcourus, qu'ils aient ou non leur propre fichier
-	// (cf. DMTMPhysicalInitializeMapping)
+	// L'ouverture en ecriture parcourt les mappings traversables, natifs ou derives, meme sans fichier propre
+	// La fermeture parcourt toute la hierarchie et reinitialise l'index et le type des attributs mappes,
+	// meme apres un echec
 	boolean DMTMPhysicalOpenForRead(KWMTDatabaseMapping* mapping, const KWClass* kwcLogicalClass);
 	boolean DMTMPhysicalOpenForWrite(KWMTDatabaseMapping* mapping);
 	boolean DMTMPhysicalClose(KWMTDatabaseMapping* mapping);
@@ -279,6 +308,7 @@ protected:
 	// Renvoie NULL (sans message) si interruption utilisateur
 	// En ecriture, seuls les mappings traversables sont parcourus, mais seuls ceux ayant leur propre fichier
 	// sont effectivement ecrits (cf. DMTMPhysicalInitializeMapping)
+	// En ecriture, les valeurs doivent etre deja calculees; arret si erreur, interruption geree par l'appelant
 	KWObject* DMTMPhysicalRead(KWMTDatabaseMapping* mapping);
 	void DMTMPhysicalWrite(KWMTDatabaseMapping* mapping, const KWObject* kwoObject);
 
@@ -288,8 +318,10 @@ protected:
 	// Nombre total d'erreurs d'encodage lies aux tables externes, detectees impliquant des double quotes manquants
 	mutable longint lExternalTablesEncodingErrorNumber;
 
-	// Gestionnaires des mappings de la base
+	// Gestionnaire des mappings natifs de la base
 	mutable KWMTDatabaseMappingManager mappingManager;
+
+	// Gestionnaire des mappings derives et activation de leur deploiement
 	mutable KWMTDatabaseDerivedMappingManager derivedMappingManager;
 	boolean bDerivedTableMappingMode;
 

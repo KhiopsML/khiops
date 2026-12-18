@@ -32,11 +32,6 @@ boolean KWDatabaseTransferTask::Transfer(const KWDatabase* sourceDatabase, const
 	boolean bOk = true;
 	KWMTDatabaseTextFile refMTDatabaseTextFile;
 	KWSTDatabaseTextFile refSTDatabaseTextFile;
-	KWClass* databaseClass;
-	ObjectArray oaAttributesToUnload;
-	KWAttribute* attribute;
-	int i;
-	ALString sTmp;
 
 	require(sourceDatabase != NULL);
 	require(sourceDatabase->Check());
@@ -50,29 +45,11 @@ boolean KWDatabaseTransferTask::Transfer(const KWDatabase* sourceDatabase, const
 		 cast(const KWMTDatabase*, targetDatabase)->GetSpecifiedOutputTableNumber() > 0) or
 		(not targetDatabase->IsMultiTableTechnology() and targetDatabase->GetDatabaseName() != ""));
 
-	// Collecte des attributs de type relation non necessaires pour la base en sortie
-	databaseClass = KWClassDomain::GetCurrentDomain()->LookupClass(sourceDatabase->GetClassName());
-	assert(databaseClass != NULL);
-	CollectRelationAttributesToUnload(targetDatabase, databaseClass, &oaAttributesToUnload);
-
-	// Passage en unloaded des attributs non necessaires, pour optimiser les acces aux sous-tables
-	if (oaAttributesToUnload.GetSize() > 0)
-	{
-		// On met les attributs en unloaded
-		for (i = 0; i < oaAttributesToUnload.GetSize(); i++)
-		{
-			attribute = cast(KWAttribute*, oaAttributesToUnload.GetAt(i));
-			assert(attribute->GetUsed());
-			assert(attribute->GetLoaded());
-			attribute->SetLoaded(false);
-		}
-
-		// Recompilation
-		databaseClass->GetDomain()->Compile();
-	}
-
-	// Initialisation de la base en sortie
+	// Initialisation de la base cible
 	shared_targetDatabase.GetPLDatabase()->InitializeFrom(targetDatabase);
+
+	// Preparation des dictionnaires pour le transfert
+	PrepareTransferClass(shared_targetDatabase.GetDatabase());
 
 	// Lancement de la tache
 	// On utilise un DatabaseIndexer local a la tache, car il n'y pas ici d'indexation de base a partager
@@ -81,19 +58,8 @@ boolean KWDatabaseTransferTask::Transfer(const KWDatabase* sourceDatabase, const
 	if (bOk)
 		lWrittenObjectNumber = lWrittenObjects;
 
-	// On remet en load les attributs non necessaires
-	if (oaAttributesToUnload.GetSize() > 0)
-	{
-		// On met les attributs en loaded
-		for (i = 0; i < oaAttributesToUnload.GetSize(); i++)
-		{
-			attribute = cast(KWAttribute*, oaAttributesToUnload.GetAt(i));
-			attribute->SetLoaded(true);
-		}
-
-		// Recompilation
-		databaseClass->GetDomain()->Compile();
-	}
+	// Restitution de Loaded = Used, meme apres echec ou interruption
+	RestoreTransferClass(shared_targetDatabase.GetDatabase());
 
 	// Message sur les eventuelles erreurs d'encodage
 	if (bOk)
@@ -101,68 +67,174 @@ boolean KWDatabaseTransferTask::Transfer(const KWDatabase* sourceDatabase, const
 	return bOk;
 }
 
-void KWDatabaseTransferTask::CollectRelationAttributesToUnload(const KWDatabase* targetDatabase,
-							       const KWClass* databaseClass,
-							       ObjectArray* oaAttributesToUnload) const
+void KWDatabaseTransferTask::PrepareTransferClass(const KWDatabase* targetDatabase) const
 {
+	boolean bClassModified = false;
+	boolean bUnloadAttribute;
+	KWClass* databaseClass;
 	int nMapping;
-	KWMTDatabase* targetMTDatabase;
-	KWMTDatabaseMapping* mapping;
+	const KWMTDatabase* targetMTDatabase;
+	const KWMTDatabaseMapping* mapping;
 	NumericKeyDictionary nkdAllDataPathAttributes;
-	ObjectArray oaAllDataPathAttributes;
 	NumericKeyDictionary nkdNecessaryDataPathAttributes;
 	const KWClass* currentClass;
 	KWAttribute* attribute;
 	int i;
+	int nClass;
+	ObjectArray oaUsedClasses;
 
 	require(targetDatabase != NULL);
-	require(databaseClass != NULL);
-	require(targetDatabase->GetClassName() == databaseClass->GetName());
-	require(oaAttributesToUnload != NULL);
-	require(oaAttributesToUnload->GetSize() == 0);
+	require(KWClassDomain::GetCurrentDomain()->LookupClass(targetDatabase->GetClassName()) != NULL);
 
-	// Parcours des mapping de la base en sortie
-	if (targetDatabase->GetTableNumber() > 0)
+	// Acces au dictionnaire de la cible dans le domaine courant
+	databaseClass = KWClassDomain::GetCurrentDomain()->LookupClass(targetDatabase->GetClassName());
+
+	// En multi-tables, les chemins des mappings distinguent les relations de composition de celles a conserver
+	if (targetDatabase->IsMultiTableTechnology())
 	{
-		targetMTDatabase = cast(KWMTDatabase*, targetDatabase);
-		for (nMapping = 0; nMapping < targetMTDatabase->GetMultiTableMappings()->GetSize(); nMapping++)
-		{
-			mapping =
-			    cast(KWMTDatabaseMapping*, targetMTDatabase->GetMultiTableMappings()->GetAt(nMapping));
+		targetMTDatabase = cast(const KWMTDatabase*, targetDatabase);
 
-			// Collecte des attributs du data path, necessaires ou non, pour les tables du flocon principal
+		// Recenser les relations natives du flocon principal, dechargeables si aucune sortie ne les requiert
+		for (nMapping = 0; nMapping < targetMTDatabase->GetTableNumber(); nMapping++)
+		{
+			mapping = targetMTDatabase->GetOutputMappingAt(nMapping);
+
+			// Ne pas inclure les relations des tables externes dans les relations natives dechargeables
 			if (not mapping->GetExternalTable())
 			{
 				currentClass = databaseClass;
 				for (i = 0; i < mapping->GetDataPathAttributeNumber(); i++)
 				{
-					// Recherche de l'attribut dans la classe courante du chemin
 					attribute =
 					    currentClass->LookupAttribute(mapping->GetDataPathAttributeNameAt(i));
 					assert(attribute != NULL);
 					assert(KWType::IsRelation(attribute->GetType()));
-
-					// Memorisation de l'attribut
 					nkdAllDataPathAttributes.SetAt(attribute, attribute);
-					if (mapping->GetDataTableName() != "")
-						nkdNecessaryDataPathAttributes.SetAt(attribute, attribute);
-
-					// Passage a la classe courante suivante
 					currentClass = attribute->GetClass();
 				}
 			}
 		}
 
-		// Collecte des attributs non necessaire que l'on peut passer en unload
-		nkdAllDataPathAttributes.ExportObjectArray(&oaAllDataPathAttributes);
-		for (i = 0; i < oaAllDataPathAttributes.GetSize(); i++)
+		// Marquer toutes les relations menant aux sorties selectionnees, natives ou derivees,
+		// pour conserver aussi les relations intermediaires sans fichier de sortie
+		for (nMapping = 0; nMapping < targetMTDatabase->GetOutputMappingNumber(); nMapping++)
 		{
-			attribute = cast(KWAttribute*, oaAllDataPathAttributes.GetAt(i));
-			if (attribute->GetUsed() and attribute->GetLoaded() and
-			    nkdNecessaryDataPathAttributes.Lookup(attribute) == NULL)
-				oaAttributesToUnload->Add(attribute);
+			if (targetMTDatabase->IsOutputMappingSelectedAt(nMapping))
+			{
+				mapping = targetMTDatabase->GetOutputMappingAt(nMapping);
+				currentClass = databaseClass;
+				for (i = 0; i < mapping->GetDataPathAttributeNumber(); i++)
+				{
+					attribute =
+					    currentClass->LookupAttribute(mapping->GetDataPathAttributeNameAt(i));
+					assert(attribute != NULL and attribute->GetUsed());
+					nkdNecessaryDataPathAttributes.SetAt(attribute, attribute);
+					currentClass = attribute->GetClass();
+				}
+			}
 		}
 	}
+
+	// En mono comme en multi-tables, passer en Unload les structures et les relations
+	// natives ou calculees inutiles aux sorties, en conservant les chemins des sorties selectionnees.
+	databaseClass->BuildAllUsedClasses(&oaUsedClasses);
+	for (nClass = 0; nClass < oaUsedClasses.GetSize(); nClass++)
+	{
+		currentClass = cast(KWClass*, oaUsedClasses.GetAt(nClass));
+		attribute = currentClass->GetHeadAttribute();
+		while (attribute != NULL)
+		{
+			assert(attribute->GetUsed() == attribute->GetLoaded());
+			bUnloadAttribute = attribute->GetType() == KWType::Structure;
+			if (KWType::IsRelation(attribute->GetType()) and
+			    nkdNecessaryDataPathAttributes.Lookup(attribute) == NULL)
+				bUnloadAttribute = attribute->GetAnyDerivationRule() != NULL or
+						   nkdAllDataPathAttributes.Lookup(attribute) != NULL;
+			if (attribute->GetLoaded() and bUnloadAttribute)
+			{
+				attribute->SetLoaded(false);
+				bClassModified = true;
+			}
+			currentClass->GetNextAttribute(attribute);
+		}
+	}
+
+	// Recompilation des dictionnaires prepares
+	if (bClassModified)
+		databaseClass->GetDomain()->Compile();
+}
+
+void KWDatabaseTransferTask::RestoreTransferClass(const KWDatabase* targetDatabase) const
+{
+	boolean bClassModified = false;
+	ObjectArray oaUsedClasses;
+	KWClass* databaseClass;
+	KWClass* currentClass;
+	KWAttribute* attribute;
+	int nClass;
+
+	require(targetDatabase != NULL);
+	require(KWClassDomain::GetCurrentDomain()->LookupClass(targetDatabase->GetClassName()) != NULL);
+
+	// Acces au meme dictionnaire que lors de la preparation, dans le domaine courant
+	databaseClass = KWClassDomain::GetCurrentDomain()->LookupClass(targetDatabase->GetClassName());
+
+	// Retablir Loaded = Used dans tous les dictionnaires relies a la cible
+	databaseClass->BuildAllUsedClasses(&oaUsedClasses);
+	for (nClass = 0; nClass < oaUsedClasses.GetSize(); nClass++)
+	{
+		currentClass = cast(KWClass*, oaUsedClasses.GetAt(nClass));
+		attribute = currentClass->GetHeadAttribute();
+		while (attribute != NULL)
+		{
+			if (attribute->GetLoaded() != attribute->GetUsed())
+			{
+				attribute->SetLoaded(attribute->GetUsed());
+				bClassModified = true;
+			}
+			assert(attribute->GetLoaded() == attribute->GetUsed());
+			currentClass->GetNextAttribute(attribute);
+		}
+	}
+
+	// Recompilation dans l'etat initial
+	if (bClassModified)
+		databaseClass->GetDomain()->Compile();
+}
+
+int KWDatabaseTransferTask::GetOutputTableNumber()
+{
+	if (shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
+		return shared_targetDatabase.GetMTDatabase()->GetOutputMappingNumber();
+	else
+		return 1;
+}
+
+const ALString KWDatabaseTransferTask::GetOutputFileNameAt(int nOutputTable)
+{
+	require(0 <= nOutputTable and nOutputTable < GetOutputTableNumber());
+
+	if (shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
+	{
+		if (shared_targetDatabase.GetMTDatabase()->IsOutputMappingSelectedAt(nOutputTable))
+			return shared_targetDatabase.GetMTDatabase()
+			    ->GetOutputMappingAt(nOutputTable)
+			    ->GetDataTableName();
+		else
+			return "";
+	}
+	else
+		return shared_targetDatabase.GetDatabase()->GetDatabaseName();
+}
+
+const ALString KWDatabaseTransferTask::GetOutputClassNameAt(int nOutputTable)
+{
+	require(0 <= nOutputTable and nOutputTable < GetOutputTableNumber());
+
+	if (shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
+		return shared_targetDatabase.GetMTDatabase()->GetOutputMappingAt(nOutputTable)->GetClassName();
+	else
+		return shared_targetDatabase.GetDatabase()->GetClassName();
 }
 
 void KWDatabaseTransferTask::DisplaySpecificTaskMessage()
@@ -213,15 +285,16 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 	const boolean bTrace = false;
 	PLDatabaseTextFile* sourceDatabase;
 	PLDatabaseTextFile* targetDatabase;
-	KWMTDatabaseMapping* mapping;
 	int i;
+	longint lOutputManagementMemory;
+	longint lChunkNumber;
 	longint lOutputNecessaryDiskSpace;
-	ALString sOutputFileName;
-	ALString sOutputPath;
-	longint lOutputAvailableDiskSpace;
+	ALString sReferenceOutputFileName;
+	ALString sCurrentOutputFileName;
+	ALString sReferenceOutputPath;
+	longint lReferenceAvailableDiskSpace;
 	longint lInputPreferredSize;
 	longint lOutputPreferredSize;
-	ALString sTmp;
 
 	// Acces aux bases
 	sourceDatabase = shared_sourceDatabase.GetPLDatabase();
@@ -231,39 +304,52 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 	bOk = KWDatabaseTask::ComputeResourceRequirements();
 	assert(targetDatabase->IsOpenInformationComputed());
 
-	// Specialisation de la methode
+	// Initialisation des estimations disque
 	lOutputNecessaryDiskSpace = 0;
-	lOutputAvailableDiskSpace = 0;
+	lReferenceAvailableDiskSpace = 0;
 	if (bOk)
 	{
-		// Calcul des ressources pour les esclave: prise en compte additionnelle de la base en ecriture
+		// Ajouter les besoins memoire de la cible aux besoins de lecture des esclaves
 		GetResourceRequirements()->GetSlaveRequirement()->GetMemory()->UpgradeMin(
 		    targetDatabase->GetMinOpenNecessaryMemory());
 		GetResourceRequirements()->GetSlaveRequirement()->GetMemory()->UpgradeMax(
 		    targetDatabase->GetMaxOpenNecessaryMemory());
 
-		// Choix d'un fichier de reference pour les estimations, car la table principale peut etre absente.
-		sOutputFileName = targetDatabase->GetDatabase()->GetDatabaseName();
-		if (sOutputFileName == "" and targetDatabase->IsMultiTableTechnology())
+		// La premiere sortie selectionnee sert de reference disque, meme sans fichier principal.
+		// Collecte des besoins de buffer et de memoire de gestion des sorties selectionnees.
+		sReferenceOutputFileName = "";
+		lOutputPreferredSize = 0;
+		lChunkNumber = max(1, GetIndexationSlaveProcessNumber());
+		lOutputManagementMemory = targetDatabase->GetDatabase()->GetUsedMemory() +
+					  GetOutputTableNumber() * (sizeof(void*) + sizeof(longint));
+		for (i = 0; i < GetOutputTableNumber(); i++)
 		{
-			for (i = 1; i < targetDatabase->GetMTDatabase()->GetTableNumber(); i++)
+			sCurrentOutputFileName = GetOutputFileNameAt(i);
+			if (sCurrentOutputFileName != "")
 			{
-				mapping = targetDatabase->GetMTDatabase()->GetUsedMappingAt(i);
-				if (mapping != NULL)
-				{
-					sOutputFileName = mapping->GetDataTableName();
-					break;
-				}
+				if (sReferenceOutputFileName == "")
+					sReferenceOutputFileName = sCurrentOutputFileName;
+
+				// Retenir la taille de buffer preferee maximale parmi les sorties selectionnees
+				lOutputPreferredSize =
+				    max(lOutputPreferredSize,
+					(longint)PLRemoteFileService::GetPreferredBufferSize(sCurrentOutputFileName));
+
+				// Ajouter la memoire de la liste des noms de chunks de cette sortie,
+				// avec une marge sur la longueur des noms de fichiers temporaires
+				lOutputManagementMemory +=
+				    sizeof(StringVector) +
+				    lChunkNumber *
+					(sizeof(ALString) + sizeof(void*) + FileService::GetTmpDir().GetLength() +
+					 FileService::GetFileName(sCurrentOutputFileName).GetLength() + 100);
 			}
 		}
-		assert(sOutputFileName != "");
+		assert(sReferenceOutputFileName != "");
 
-		// Calcul des resources pour le maitre: concatenation des fichiers resultats
+		// Taille de buffer preferee pour la lecture des chunks temporaires
 		lInputPreferredSize = PLRemoteFileService::GetPreferredBufferSize(FileService::GetTmpDir());
-		lOutputPreferredSize = PLRemoteFileService::GetPreferredBufferSize(sOutputFileName);
 
-		// On prendre le max de l'existant et de ce qu'il faut pour la concatenation, car la concatenation se
-		// fait en toute fin, quand on a plus besoin des ressources de depart
+		// Les phases etant successives, retenir le maximum des besoins de traitement et de concatenation
 		GetResourceRequirements()->GetMasterRequirement()->GetMemory()->SetMin(
 		    max(GetResourceRequirements()->GetMasterRequirement()->GetMemory()->GetMin(),
 			lInputPreferredSize + lOutputPreferredSize));
@@ -271,24 +357,32 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 		    max(GetResourceRequirements()->GetMasterRequirement()->GetMemory()->GetMax(),
 			8 * lInputPreferredSize + lOutputPreferredSize));
 
-		// Les besoins en disque pour les esclaves permettent de stocker les fichiers temporaires de transfer
-		// sur l'ensemble de tous les esclaves (et non par esclave)
+		// Les specifications de sortie, les compteurs et les listes de noms de chunks restent residents
+		// jusqu'a la concatenation finale
+		GetResourceRequirements()->GetMasterRequirement()->GetMemory()->UpgradeMin(lOutputManagementMemory);
+		GetResourceRequirements()->GetMasterRequirement()->GetMemory()->UpgradeMax(lOutputManagementMemory);
+
+		// Reserve disque globale pour les chunks temporaires, et non une reserve par esclave
 		lOutputNecessaryDiskSpace = sourceDatabase->GetOutputNecessaryDiskSpace();
 		GetResourceRequirements()->GetGlobalSlaveRequirement()->GetDisk()->Set(lOutputNecessaryDiskSpace);
 
-		// On regarde si on a assez de place pour stocker les fichiers en sortie par le maitre
-		sOutputPath = FileService::GetPathName(sOutputFileName);
-		lOutputAvailableDiskSpace = PLRemoteFileService::GetDiskFreeSpace(sOutputPath);
-		if (lOutputAvailableDiskSpace < lOutputNecessaryDiskSpace)
+		// Controle preliminaire sur le systeme de fichiers de la premiere sortie selectionnee,
+		// en supposant qu'il accueille toutes les sorties. En cas de destinations mixtes,
+		// ce controle peut refuser un transfert possible ou ne pas detecter un manque de place ailleurs.
+		// Une extension possible serait de ventiler les estimations par systeme de fichiers.
+		sReferenceOutputPath = FileService::GetPathName(sReferenceOutputFileName);
+		lReferenceAvailableDiskSpace = PLRemoteFileService::GetDiskFreeSpace(sReferenceOutputPath);
+		if (lReferenceAvailableDiskSpace < lOutputNecessaryDiskSpace)
 		{
 			bOk = false;
-			AddError(sTmp + "There is not enough space available on the disk to write output database (" +
-				 sOutputFileName + "): needs at least " +
-				 LongintToHumanReadableString(lOutputNecessaryDiskSpace - lOutputAvailableDiskSpace));
+			AddError(
+			    "There is not enough space available on the disk to write output database (" +
+			    sReferenceOutputFileName + "): needs at least " +
+			    LongintToHumanReadableString(lOutputNecessaryDiskSpace - lReferenceAvailableDiskSpace));
 		}
 	}
 
-	// Affichage detaille des demande de ressource
+	// Affichage detaille des demandes de ressources
 	if (bTrace)
 	{
 		cout << "KWDatabaseTransferTask::ComputeResourceRequirements, source memory\t"
@@ -299,8 +393,8 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 		     << LongintToHumanReadableString(targetDatabase->GetMaxOpenNecessaryMemory()) << endl;
 		cout << "KWDatabaseTransferTask::ComputeResourceRequirements, target disk\t"
 		     << LongintToHumanReadableString(lOutputNecessaryDiskSpace) << endl;
-		cout << "KWDatabaseTransferTask::ComputeResourceRequirements, available disk\t"
-		     << LongintToHumanReadableString(lOutputAvailableDiskSpace) << endl;
+		cout << "KWDatabaseTransferTask::ComputeResourceRequirements, reference filesystem available disk\t"
+		     << LongintToHumanReadableString(lReferenceAvailableDiskSpace) << endl;
 	}
 	return bOk;
 }
@@ -308,8 +402,6 @@ boolean KWDatabaseTransferTask::ComputeResourceRequirements()
 boolean KWDatabaseTransferTask::MasterInitialize()
 {
 	boolean bOk = true;
-	PLMTDatabaseTextFile* targetDatabase;
-	KWMTDatabaseMapping* mapping;
 	int i;
 
 	require(oaTableChunkFileNames.GetSize() == 0);
@@ -317,64 +409,59 @@ boolean KWDatabaseTransferTask::MasterInitialize()
 	// Appel de la methode ancetre
 	bOk = KWDatabaseTask::MasterInitialize();
 
-	// Initialisation des vecteur de fichier de chunk par table
-	// On ne cree un vecteur de fichiers que si necessaire
-	oaTableChunkFileNames.SetSize(shared_targetDatabase.GetDatabase()->GetTableNumber());
-	if (shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
-	{
-		targetDatabase = shared_targetDatabase.GetMTDatabase();
-		for (i = 0; i < targetDatabase->GetTableNumber(); i++)
-		{
-			mapping = cast(KWMTDatabaseMapping*, targetDatabase->GetMultiTableMappings()->GetAt(i));
-
-			// Test si mapping correspond a une table cible a ecrire
-			if (not targetDatabase->IsReferencedClassMapping(mapping) and
-			    mapping->GetDataTableName() != "" and mapping->IsTerminalAttributeUsed())
-				oaTableChunkFileNames.SetAt(i, new StringVector);
-		}
-	}
-	else
-		oaTableChunkFileNames.SetAt(0, new StringVector);
-
-	// Initialisations des nombres de records ecrits
+	// Initialisation des resultats et des conteneurs par sortie
 	lWrittenObjects = 0;
-	lvMappingWrittenRecords.SetSize(shared_sourceDatabase.GetDatabase()->GetTableNumber());
+	oaTableChunkFileNames.SetSize(GetOutputTableNumber());
+	lvMappingWrittenRecords.SetSize(GetOutputTableNumber());
 
-	// Par defaut, on stocke -1 pour indique que les tables ne sont pas traitees
-	for (i = 0; i < lvMappingWrittenRecords.GetSize(); i++)
-		lvMappingWrittenRecords.SetAt(i, -1);
+	// Une sortie selectionnee possede une liste de chunks et un compteur a zero, sinon le compteur vaut -1
+	for (i = 0; i < GetOutputTableNumber(); i++)
+	{
+		if (GetOutputFileNameAt(i) != "")
+		{
+			oaTableChunkFileNames.SetAt(i, new StringVector);
+			lvMappingWrittenRecords.SetAt(i, 0);
+		}
+		else
+			lvMappingWrittenRecords.SetAt(i, -1);
+	}
 	return bOk;
 }
 
 boolean KWDatabaseTransferTask::MasterInitializeDatabase()
 {
+	const int nOpenedFileNumberMargin = 10;
 	boolean bOk = true;
-	ALString sClassName;
 	PLDatabaseTextFile* targetDatabase;
 	longint lTargetDatabaseGrantedMemory;
 	int nTargetBufferSize;
+	int nInputFileNumber;
 
 	// Appel de la methode ancetre
 	bOk = KWDatabaseTask::MasterInitializeDatabase();
 
 	///////////////////////////////////////////////////////////////////////////////////////
-	// Gestion des ressources pour determiner la taille des buffers
+	// Parametrage de la cible selon les limites de fichiers ouverts et de memoire
 
 	// Acces a la base cible
 	targetDatabase = shared_targetDatabase.GetPLDatabase();
 
-	// Parametrage de l'ouverture a la demande dans le cas multi-tables
-	if (bOk and shared_sourceDatabase.GetDatabase()->IsMultiTableTechnology())
+	// Parametrage de l'ouverture a la demande de la cible multi-tables
+	if (bOk and targetDatabase->IsMultiTableTechnology())
 	{
-		assert(shared_sourceDatabase.GetMTDatabase()->GetMainLocalTableNumber() + 10 <=
-			   GetMaxOpenedFileNumber() or
-		       shared_sourceDatabase.GetMTDatabase()->GetOpenOnDemandMode());
+		// Reserver un fichier pour la lecture mono-table ou a la demande,
+		// sinon compter toutes les tables locales de la source
+		nInputFileNumber = 1;
+		if (shared_sourceDatabase.GetDatabase()->IsMultiTableTechnology() and
+		    not shared_sourceDatabase.GetMTDatabase()->GetOpenOnDemandMode())
+			nInputFileNumber = shared_sourceDatabase.GetMTDatabase()->GetMainLocalTableNumber();
 
-		// On passe en mode ouverture a la demande s'il y a trop de tables locales (avec un petite marge)
-		if (shared_sourceDatabase.GetMTDatabase()->GetMainLocalTableNumber() +
-			shared_targetDatabase.GetMTDatabase()->GetMainLocalTableNumber() + 10 >
+		// Activer l'ouverture a la demande si le cumul lecture/ecriture depasse la limite,
+		// en conservant une marge de fichiers pour les autres usages
+		if (nInputFileNumber + targetDatabase->GetMTDatabase()->GetMainLocalTableNumber() +
+			nOpenedFileNumberMargin >
 		    GetMaxOpenedFileNumber())
-			shared_targetDatabase.GetMTDatabase()->SetOpenOnDemandMode(true);
+			targetDatabase->GetMTDatabase()->SetOpenOnDemandMode(true);
 	}
 
 	// Calcul des tailles de buffer
@@ -433,7 +520,6 @@ boolean KWDatabaseTransferTask::MasterAggregateResults()
 {
 	boolean bOk = true;
 	int i;
-	PLMTDatabaseTextFile* targetDatabase;
 	StringVector* svChunkFileNames; // URI
 
 	// Appel de la methode ancetre
@@ -442,40 +528,24 @@ boolean KWDatabaseTransferTask::MasterAggregateResults()
 	// Collecte du nombre d'enregistrement transferes
 	lWrittenObjects += output_lWrittenObjects;
 
-	// Cas specifique au multi-tables
-	if (shared_sourceDatabase.GetDatabase()->IsMultiTableTechnology())
+	// Collecte des chunks et compteurs dans l'ordre des mappings de sortie natifs puis derives
+	// Cet ordre depend de la cible, independamment de la technologie source
+	assert(output_svOutputChunkFileNames.GetSize() == GetOutputTableNumber());
+	assert(output_lvMappingWrittenRecords.GetSize() == GetOutputTableNumber());
+	for (i = 0; i < GetOutputTableNumber(); i++)
 	{
-		// Parcours des tables cibles pour recolter le nom de fichier de chunk et
-		// le nombre d'enregistrements ecrits par mapping
-		targetDatabase = shared_targetDatabase.GetMTDatabase();
-		for (i = 0; i < targetDatabase->GetTableNumber(); i++)
+		svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(i));
+		assert(svChunkFileNames != NULL or output_svOutputChunkFileNames.GetAt(i) == "" or not bOk);
+		assert(svChunkFileNames != NULL or lvMappingWrittenRecords.GetAt(i) == -1);
+		assert(svChunkFileNames != NULL or output_lvMappingWrittenRecords.GetAt(i) == -1 or not bOk);
+
+		// Pour une sortie active, memoriser le chunk et cumuler son compteur
+		if (svChunkFileNames != NULL)
 		{
-			// Prise en compte du nom de fichier ecrit pour le chunk courant
-			svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(i));
-
-			// Seul les vecteurs non NULL correspondent a des tables a ecrire en sortie (cf.
-			// MasterInitialize)
-			assert(svChunkFileNames != NULL or output_svOutputChunkFileNames.GetAt(i) == "" or not bOk);
-			if (svChunkFileNames != NULL)
-			{
-				svChunkFileNames->SetAt(GetTaskIndex(), output_svOutputChunkFileNames.GetAt(i));
-
-				// La premiere fois, on passe a 0 pour indique que la base est ouverte
-				if (lvMappingWrittenRecords.GetAt(i) == -1)
-					lvMappingWrittenRecords.SetAt(i, 0);
-
-				// Mise a jour du nombre d'enregistrements ecrits
-				lvMappingWrittenRecords.UpgradeAt(i, output_lvMappingWrittenRecords.GetAt(i));
-			}
+			assert(lvMappingWrittenRecords.GetAt(i) >= 0);
+			svChunkFileNames->SetAt(GetTaskIndex(), output_svOutputChunkFileNames.GetAt(i));
+			lvMappingWrittenRecords.UpgradeAt(i, output_lvMappingWrittenRecords.GetAt(i));
 		}
-	}
-	// Cas specifique au mono-table
-	else
-	{
-		// Prise en compte du nom de fichier ecrit pour le chunk courant
-		assert(output_svOutputChunkFileNames.GetAt(0) != "" or not bOk);
-		svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(0));
-		svChunkFileNames->SetAt(GetTaskIndex(), output_svOutputChunkFileNames.GetAt(0));
 	}
 	return bOk;
 }
@@ -483,128 +553,91 @@ boolean KWDatabaseTransferTask::MasterAggregateResults()
 boolean KWDatabaseTransferTask::MasterFinalize(boolean bProcessEndedCorrectly)
 {
 	boolean bOk = true;
+	int nLastConcatenatedTableIndex;
 	int i;
-	PLSTDatabaseTextFile* targetSTDatabase;
-	PLMTDatabaseTextFile* targetMTDatabase;
-	KWMTDatabaseMapping* mapping;
 	KWClass* dictionary;
-	ALString sKeyName;
 	ALString sOutputFileName;
 	StringVector* svChunkFileNames; // URI
 	PLFileConcatenater concatenater;
 
-	// Initialisation du code retour
+	// Initialisation du code retour et du suivi des sorties concatenees
 	bOk = bProcessEndedCorrectly;
+	nLastConcatenatedTableIndex = -1;
 
 	// Debut de la progression
 	TaskProgression::DisplayLabel("Tables concatenation");
 	concatenater.SetDisplayProgression(true);
 
-	// Cas specifique au multi-tables
-	// Meme en cas d'erreur, on passe dans cette methode, qui procedera si necessaire au nettoyage des fichiers
-	// intermediaires
-	if (shared_sourceDatabase.GetDatabase()->IsMultiTableTechnology())
+	// Concatenation commune aux sorties natives et derivees, dans l'ordre des chunks source
+	// Poursuivre le parcours meme apres echec pour nettoyer les fichiers intermediaires restants
+	for (i = 0; i < oaTableChunkFileNames.GetSize(); i++)
 	{
-		// Acces a la base
-		targetMTDatabase = shared_targetDatabase.GetMTDatabase();
-
-		// Concatenation des chunks pour chaque table transferee, et netoyage si necessaire
-		for (i = 0; i < targetMTDatabase->GetTableNumber(); i++)
+		// Une liste non NULL designe une sortie selectionnee
+		svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(i));
+		if (svChunkFileNames != NULL)
 		{
-			mapping = cast(KWMTDatabaseMapping*, targetMTDatabase->GetMultiTableMappings()->GetAt(i));
-
-			// Seul les vecteurs non NULL correspondent a des tables a ecrire en sortie (cf.
-			// MasterInitialize)
-			svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(i));
-			if (svChunkFileNames != NULL)
+			// Ne plus assembler de nouvelle sortie apres un echec ou une interruption
+			bOk = bOk and not TaskProgression::IsInterruptionRequested();
+			if (bOk)
 			{
-				// Concatenation si ok
+				// Identifier le fichier cible et le dictionnaire qui definit ses colonnes
+				sOutputFileName = GetOutputFileNameAt(i);
+				dictionary = KWClassDomain::GetCurrentDomain()->LookupClass(GetOutputClassNameAt(i));
+				assert(dictionary != NULL);
+
+				// Construire l'entete propre a cette sortie et appliquer les parametres du format texte cible
+				concatenater.GetHeaderLine()->SetSize(0);
+				if (shared_targetDatabase.GetPLDatabase()->GetHeaderLineUsed())
+					dictionary->ExportStoredFieldNames(
+					    concatenater.GetHeaderLine(),
+					    shared_targetDatabase.GetDatabase()->GetDenseOutputFormat());
+				concatenater.SetHeaderLineUsed(
+				    shared_targetDatabase.GetPLDatabase()->GetHeaderLineUsed());
+				concatenater.SetFieldSeparator(
+				    shared_targetDatabase.GetPLDatabase()->GetFieldSeparator());
+				concatenater.SetFileName(sOutputFileName);
+
+				// Delimiter la plage de progression de cette sortie
+				concatenater.SetProgressionBegin(i * 1.0 / GetOutputTableNumber());
+				concatenater.SetProgressionEnd((i + 1) * 1.0 / GetOutputTableNumber());
+
+				// Concatener les chunks et memoriser la derniere sortie assemblee pour le nettoyage en cas d'echec
+				TaskProgression::DisplayLabel("concatenation");
+				bOk = concatenater.Concatenate(svChunkFileNames, this);
 				if (bOk)
-				{
-					// Nom du fichier en sortie
-					sOutputFileName = mapping->GetDataTableName();
-
-					// Calcul des bornes pour la progression
-					concatenater.SetProgressionBegin(i * 1.0 / targetMTDatabase->GetTableNumber());
-					concatenater.SetProgressionEnd((i + 1) * 1.0 /
-								       targetMTDatabase->GetTableNumber());
-
-					// Initialisation de la concatenation
-					dictionary =
-					    KWClassDomain::GetCurrentDomain()->LookupClass(mapping->GetClassName());
-					if (targetMTDatabase->GetHeaderLineUsed())
-						dictionary->ExportStoredFieldNames(
-						    concatenater.GetHeaderLine(),
-						    targetMTDatabase->GetDenseOutputFormat());
-					concatenater.SetHeaderLineUsed(targetMTDatabase->GetHeaderLineUsed());
-					concatenater.SetFieldSeparator(targetMTDatabase->GetFieldSeparator());
-
-					// Concatenation des chunks
-					concatenater.SetFileName(sOutputFileName);
-					bOk = bOk and not TaskProgression::IsInterruptionRequested();
-					if (bOk)
-					{
-						TaskProgression::DisplayLabel("concatenation");
-						bOk = concatenater.Concatenate(svChunkFileNames, this) and bOk;
-					}
-				}
-
-				// Suppression des fichiers intermediaires
-				if (not bOk)
-				{
-					TaskProgression::DisplayLabel("cleaning");
-					concatenater.RemoveChunks(svChunkFileNames);
-				}
-				svChunkFileNames->SetSize(0);
+					nLastConcatenatedTableIndex = i;
 			}
-			TaskProgression::DisplayProgression(i * 100 / targetMTDatabase->GetTableNumber());
+
+			// Supprimer les chunks restants de cette sortie en cas d'echec ou d'interruption
+			if (not bOk)
+			{
+				TaskProgression::DisplayLabel("cleaning");
+				concatenater.RemoveChunks(svChunkFileNames);
+			}
+			svChunkFileNames->SetSize(0);
 		}
-		TaskProgression::DisplayProgression(100);
-	}
-	// Cas mono-tables
-	else
-	{
-		// Acces a la base
-		targetSTDatabase = shared_targetDatabase.GetSTDatabase();
-
-		// Construction de la liste des fichiers a partir des chunks
-		sOutputFileName = targetSTDatabase->GetDatabaseName();
-		svChunkFileNames = cast(StringVector*, oaTableChunkFileNames.GetAt(0));
-
-		// Concatenation des chunks
-		bOk = bOk and not TaskProgression::IsInterruptionRequested();
-		if (bOk)
-		{
-			// Parametrage de la concatenation
-			dictionary = KWClassDomain::GetCurrentDomain()->LookupClass(targetSTDatabase->GetClassName());
-			if (targetSTDatabase->GetHeaderLineUsed())
-				dictionary->ExportStoredFieldNames(concatenater.GetHeaderLine(),
-								   targetSTDatabase->GetDenseOutputFormat());
-			concatenater.SetHeaderLineUsed(targetSTDatabase->GetHeaderLineUsed());
-			concatenater.SetFileName(sOutputFileName);
-			concatenater.SetFieldSeparator(targetSTDatabase->GetFieldSeparator());
-
-			// Concatenation des chunks
-			TaskProgression::DisplayLabel("concatenation");
-			bOk = concatenater.Concatenate(svChunkFileNames, this);
-		}
-
-		// Suppression des fichiers intermediaires
-		if (not bOk)
-		{
-			TaskProgression::DisplayLabel("cleaning");
-			concatenater.RemoveChunks(svChunkFileNames);
-		}
+		TaskProgression::DisplayProgression((i + 1) * 100 / GetOutputTableNumber());
 	}
 
-	// On met a 0 le nombre de records ecrits si necessaire
-	if (not bOk)
+	// En cas d'echec ou d'interruption, supprimer les sorties assemblees sans toucher aux destinations non traitees
+	if (not bOk or TaskProgression::IsInterruptionRequested())
 	{
+		bOk = false;
+		for (i = 0; i <= nLastConcatenatedTableIndex; i++)
+		{
+			if (oaTableChunkFileNames.GetAt(i) != NULL)
+			{
+				sOutputFileName = GetOutputFileNameAt(i);
+				PLRemoteFileService::RemoveFile(sOutputFileName);
+			}
+		}
+
+		// Reinitialisation des compteurs de resultats
 		lWrittenObjects = 0;
 		lvMappingWrittenRecords.Initialize();
 	}
 
-	// Nettoyage
+	// Detruire les listes de chunks, que la finalisation ait reussi ou echoue
 	oaTableChunkFileNames.DeleteAll();
 
 	// Appel de la methode ancetre
@@ -616,7 +649,6 @@ boolean KWDatabaseTransferTask::MasterFinalize(boolean bProcessEndedCorrectly)
 boolean KWDatabaseTransferTask::SlaveInitializePrepareDatabase()
 {
 	boolean bOk = true;
-	ALString sClassName;
 
 	// Appel de la methode ancetre
 	bOk = KWDatabaseTask::SlaveInitializePrepareDatabase();
@@ -624,13 +656,11 @@ boolean KWDatabaseTransferTask::SlaveInitializePrepareDatabase()
 	// Cas specifique au multi-tables
 	if (bOk and shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
 	{
-		// Les dictionnaires etant disponibles, on peut remettre a jour les mappings
-		if (bOk)
-		{
-			shared_targetDatabase.GetMTDatabase()->UpdateMultiTableMappings();
-			assert(shared_targetDatabase.GetDatabase()->CheckPartially(true));
-		}
+		// Les dictionnaires etant disponibles, mise a jour des mappings
+		shared_targetDatabase.GetMTDatabase()->UpdateMultiTableMappings();
+		assert(shared_targetDatabase.GetDatabase()->CheckPartially(true));
 	}
+
 	return bOk;
 }
 
@@ -645,7 +675,7 @@ boolean KWDatabaseTransferTask::SlaveInitializeOpenDatabase()
 	bOk = bOk and shared_targetDatabase.GetDatabase()->OpenForWrite();
 
 	// Creation des buffers dans le cas multi-tables
-	if (bOk and shared_sourceDatabase.GetDatabase()->IsMultiTableTechnology())
+	if (bOk and shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
 		bOk = shared_targetDatabase.GetMTDatabase()->CreateOutputBuffers();
 	return bOk;
 }
@@ -656,9 +686,9 @@ boolean KWDatabaseTransferTask::SlaveProcessStartDatabase()
 	KWDatabase* targetDatabase;
 	PLSTDatabaseTextFile* targetSTDatabase;
 	PLMTDatabaseTextFile* targetMTDatabase;
+	KWDataTableDriver* driver;
 	OutputBufferedFile* outputBuffer;
 	int i;
-	KWMTDatabaseMapping* mapping;
 	ALString sChunkBaseName;
 	ALString sChunkFileName;
 	ALString sTmp;
@@ -671,41 +701,37 @@ boolean KWDatabaseTransferTask::SlaveProcessStartDatabase()
 
 	// Initialisation des variables en sortie
 	output_lWrittenObjects = 0;
-	output_lvMappingWrittenRecords.GetLongintVector()->SetSize(targetDatabase->GetTableNumber());
+	output_lvMappingWrittenRecords.GetLongintVector()->SetSize(GetOutputTableNumber());
 	output_lvMappingWrittenRecords.GetLongintVector()->Initialize();
+	output_svOutputChunkFileNames.GetStringVector()->SetSize(GetOutputTableNumber());
+	output_svOutputChunkFileNames.GetStringVector()->Initialize();
 
 	// Appel de la methode ancetre
 	bOk = KWDatabaseTask::SlaveProcessStartDatabase();
 
 	// Cas specifique au multi-tables
-	if (targetDatabase->IsMultiTableTechnology())
+	if (bOk and targetDatabase->IsMultiTableTechnology())
 	{
 		targetMTDatabase = shared_targetDatabase.GetMTDatabase();
 
-		// Ouverture des buffers en ecriture (ceux-ci ont un nom unique par SlaveProcess), et memorisation dans
-		// la variable en sortie de l'esclave
+		// Ouverture des chunks avec un nom unique par tache et par mapping de sortie,
+		// et memorisation de leurs URI dans les resultats de l'esclave
 		bOk = bOk and targetMTDatabase->OpenOutputBuffers(this, GetTaskIndex(),
 								  output_svOutputChunkFileNames.GetStringVector());
 
-		// Parcours des mappings pour reinitialiser le nombre de records traite par chaque mapping
+		// Reinitialisation des compteurs du chunk pour les sorties natives et derivees
 		if (bOk)
 		{
-			for (i = 0; i < targetMTDatabase->GetTableNumber(); i++)
+			for (i = 0; i < targetMTDatabase->GetOutputMappingNumber(); i++)
 			{
-				mapping =
-				    cast(KWMTDatabaseMapping*, targetMTDatabase->GetMultiTableMappings()->GetAt(i));
-
-				// Parametrage des mapping initialises uniquement
-				if (targetMTDatabase->IsMappingInitialized(mapping))
-				{
-					// Parametrage de l'index de depart (pour une gestion correcte des messages d'erreur)
-					targetMTDatabase->GetDriverAt(mapping)->SetUsedRecordNumber(0);
-				}
+				driver = targetMTDatabase->GetDriverAt(targetMTDatabase->GetOutputMappingAt(i));
+				if (driver != NULL)
+					driver->SetUsedRecordNumber(0);
 			}
 		}
 	}
 	// Cas mono-table
-	else
+	else if (bOk)
 	{
 		targetSTDatabase = shared_targetDatabase.GetSTDatabase();
 
@@ -713,9 +739,10 @@ boolean KWDatabaseTransferTask::SlaveProcessStartDatabase()
 		outputBuffer = new OutputBufferedFile;
 		outputBuffer->SetHeaderLineUsed(targetSTDatabase->GetHeaderLineUsed());
 		outputBuffer->SetFieldSeparator(targetSTDatabase->GetFieldSeparator());
+		outputBuffer->SetBufferSize(targetSTDatabase->GetBufferSize());
+		targetSTDatabase->SetOutputBuffer(outputBuffer);
 
-		// Construction d'un nom de chunk
-		// Creation d'un nom de chunk propre a l'esclave
+		// Creation d'un nom de chunk unique pour la tache et la sortie mono-table
 		sChunkBaseName = sTmp + IntToString(GetTaskIndex()) + "_" +
 				 FileService::GetFileName(targetSTDatabase->GetDatabaseName());
 		sChunkFileName = FileService::CreateUniqueTmpFile(sChunkBaseName, this);
@@ -724,7 +751,6 @@ boolean KWDatabaseTransferTask::SlaveProcessStartDatabase()
 		// Ouverture du buffer en sortie
 		if (bOk)
 		{
-			output_svOutputChunkFileNames.GetStringVector()->SetSize(1);
 			output_svOutputChunkFileNames.GetStringVector()->SetAt(
 			    0, FileService::TransformLocalFileURI(sChunkFileName));
 
@@ -738,18 +764,10 @@ boolean KWDatabaseTransferTask::SlaveProcessStartDatabase()
 				FileService::RemoveFile(sChunkFileName);
 			}
 		}
-		// Destruction du buffer sortie en cas d'echec
-		else
-			delete outputBuffer;
-
-		// Parametrage du bufffer de la base en sortie
-		if (bOk)
-			targetSTDatabase->SetOutputBuffer(outputBuffer);
 	}
 
-	// Memorisation des fichiers temporaires cree par l'esclave
-	if (bOk)
-		SlaveRegisterUniqueTmpFiles(output_svOutputChunkFileNames.GetConstStringVector());
+	// Enregistrement meme apres une ouverture partielle, avant le nettoyage commun du chunk
+	SlaveRegisterUniqueTmpFiles(output_svOutputChunkFileNames.GetConstStringVector());
 	return bOk;
 }
 
@@ -760,13 +778,13 @@ boolean KWDatabaseTransferTask::SlaveProcessExploitDatabaseObject(const KWObject
 
 	require(kwoObject != NULL);
 
-	// Acces a la base
+	// Acces a la base cible
 	targetDatabase = shared_targetDatabase.GetDatabase();
 
-	// Ecriture de l'objet
+	// Ecriture de l'objet dans les sorties selectionnees de la base cible
 	targetDatabase->Write(kwoObject);
 
-	// Arret si erreur d'ecriture
+	// Arret du transfert en cas d'erreur d'ecriture
 	if (targetDatabase->IsError())
 	{
 		targetDatabase->AddError(GetTaskName() + " interrupted because of write errors");
@@ -778,11 +796,10 @@ boolean KWDatabaseTransferTask::SlaveProcessExploitDatabaseObject(const KWObject
 boolean KWDatabaseTransferTask::SlaveProcessStopDatabase(boolean bProcessEndedCorrectly)
 {
 	boolean bOk = true;
-	const boolean bTrace = false;
 	PLSTDatabaseTextFile* targetSTDatabase;
 	PLMTDatabaseTextFile* targetMTDatabase;
+	KWDataTableDriver* driver;
 	OutputBufferedFile* outputBuffer;
-	KWMTDatabaseMapping* mapping;
 	int i;
 	ALString sChunkFileName;
 	boolean bCloseOk;
@@ -794,28 +811,16 @@ boolean KWDatabaseTransferTask::SlaveProcessStopDatabase(boolean bProcessEndedCo
 	if (bOk)
 		output_lWrittenObjects = output_lReadObjects;
 
-	// On renvoie le nombre de records traites par mapping en sortie
+	// Collecte des compteurs natifs et derives du chunk, avec -1 pour les sorties non ouvertes
 	if (bOk and shared_targetDatabase.GetDatabase()->IsMultiTableTechnology())
 	{
 		targetMTDatabase = shared_targetDatabase.GetMTDatabase();
-		for (i = 0; i < targetMTDatabase->GetTableNumber(); i++)
+		for (i = 0; i < targetMTDatabase->GetOutputMappingNumber(); i++)
 		{
-			mapping = cast(KWMTDatabaseMapping*, targetMTDatabase->GetMultiTableMappings()->GetAt(i));
-			if (targetMTDatabase->IsMappingInitialized(mapping))
-			{
-				// Trace
-				if (bTrace)
-				{
-					cout << "Slave\t" << GetTaskIndex() << "\toutput written records"
-					     << "\t" << i << "\t"
-					     << LongintToReadableString(
-						    targetMTDatabase->GetDriverAt(mapping)->GetUsedRecordNumber())
-					     << endl;
-				}
-
-				output_lvMappingWrittenRecords.SetAt(
-				    i, targetMTDatabase->GetDriverAt(mapping)->GetUsedRecordNumber());
-			}
+			driver = targetMTDatabase->GetDriverAt(targetMTDatabase->GetOutputMappingAt(i));
+			output_lvMappingWrittenRecords.SetAt(i, -1);
+			if (driver != NULL)
+				output_lvMappingWrittenRecords.SetAt(i, driver->GetUsedRecordNumber());
 		}
 	}
 
@@ -843,6 +848,7 @@ boolean KWDatabaseTransferTask::SlaveProcessStopDatabase(boolean bProcessEndedCo
 					AddError("Cannot close file " + outputBuffer->GetFileName());
 				bOk = bOk and bCloseOk;
 			}
+			targetSTDatabase->SetOutputBuffer(NULL);
 			delete outputBuffer;
 		}
 	}

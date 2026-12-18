@@ -2480,9 +2480,9 @@ void KWDatabase::ComputeUnusedNativeAttributesToKeepForRule(const NumericKeyDict
 						    nkdNeededClasses, nkdAttributes, nkdAnalysedRules,
 						    attribute->GetAnyDerivationRule());
 
-					// Memorisation de l'attribut natif ou cree sinon, s'il n'est pas utilise
+					// Memorisation de l'attribut natif ou cree sinon, s'il n'est pas charge
 					if (not attribute->IsInBlock() and not attribute->GetReference() and
-					    not attribute->GetUsed() and
+					    not attribute->GetLoaded() and
 					    nkdNeededClasses->Lookup(attribute->GetClass()) != NULL)
 						nkdAttributes->SetAt(attribute, attribute);
 				}

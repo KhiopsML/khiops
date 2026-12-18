@@ -17,23 +17,42 @@ public:
 	KWDatabaseTransferTask();
 	~KWDatabaseTransferTask();
 
-	// Transfer d'une base source vers une base cible
-	// Les bases sources et cible doivent etre de meme type, mono ou multi-tables en fichiers textes
-	// Methode interruptible, retourne false si erreur ou interruption (avec message), true sinon
-	// Les messages utilisateurs sont affiches par defaut
-	// Affiche un message d'erreur specifique en cas d'erreur d'encodage de la base
+	// Transfert entre bases de meme technologie texte, mono ou multi-tables, selon la selection source.
+	// Exporte les mappings utilises avec un fichier cible, y compris les chemins derives eligibles.
+	// Chaque sortie derivee est plate, dans l'ordre source, sans deduplication ni fichier parent requis.
+	// Renvoie le succes et le nombre d'objets principaux transferes (hors lignes derivees).
+	// Interruptible, avec messages utilisateurs par defaut et signalement des erreurs, notamment d'encodage.
+	// En cas d'echec, supprime les sorties en cours, sans restaurer les fichiers ecrases.
+	// Prerequis: Used == Loaded dans tous les dictionnaires relies a la classe source; cet etat est preserve.
 	boolean Transfer(const KWDatabase* sourceDatabase, const KWDatabase* targetDatabase,
 			 longint& lWrittenObjectNumber);
 
 	///////////////////////////////////////////////////////////////////////////////
 	///// Implementation
 protected:
-	// Collecte les attributs relation inutiles pour la sortie, qui peuvent etre passes en not loaded.
-	// Les tables correspondantes ne sont pas specifiees dans la base cible.
-	void CollectRelationAttributesToUnload(const KWDatabase* targetDatabase, const KWClass* databaseClass,
-					       ObjectArray* oaAttributesToUnload) const;
+	// Evite les calculs et chargements inutiles au transfert en passant temporairement en Unload les attributs
+	// non necessaires dans le dictionnaire de la cible et les dictionnaires relies du domaine courant.
+	// Part de Loaded == Used, preserve Used et recompile si necessaire; RestoreTransferClass retablit Loaded.
+	void PrepareTransferClass(const KWDatabase* targetDatabase) const;
 
-	// Reimplemenattion de l'affichage des messages
+	// Retablit Loaded = Used dans les dictionnaires de la cible et recompile si necessaire, meme apres echec ou interruption.
+	// Le domaine courant et le dictionnaire designe par la cible doivent rester ceux de la preparation.
+	void RestoreTransferClass(const KWDatabase* targetDatabase) const;
+
+	///////////////////////////////////////////////////////////////////////////////
+	// Gestion commune des sorties natives et derivees
+	// Les noms de chunks et les compteurs suivent les indices des mappings de sortie.
+
+	// Taille de l'enumeration, y compris les mappings inactifs et les natifs externes
+	int GetOutputTableNumber();
+
+	// Fichier cible a l'indice nOutputTable (vide si non selectionne)
+	const ALString GetOutputFileNameAt(int nOutputTable);
+
+	// Dictionnaire a l'indice nOutputTable, notamment pour l'entete du fichier final
+	const ALString GetOutputClassNameAt(int nOutputTable);
+
+	// Reimplementation de l'affichage des messages
 	void DisplaySpecificTaskMessage() override;
 
 	// Reimplementation de methodes de gestion du plan d'indexation des bases
@@ -66,33 +85,27 @@ protected:
 	PLShared_DatabaseTextFile shared_targetDatabase;
 
 	//////////////////////////////////////////////////////
-	// Parametre en entree des esclaves
-
-	//////////////////////////////////////////////////////
 	// Resultats de la tache executee par un esclave
 
-	// Liste des fichiers creee par table lors du traitement d'un chunk
-	// Ne contient qu'un seul fichier dans le cas mono-table
-	// URI: fichiers partages entre maitre et esclave
+	// URI des fichiers du chunk: mappings natifs, puis derives, avec une URI vide pour les sorties inactives
 	PLShared_StringVector output_svOutputChunkFileNames;
 
 	// Nombre d'enregistrement ecrits
 	PLShared_Longint output_lWrittenObjects;
 
-	// Nombre d'enregistrement ecrits pour chaque table secondaire dans le cas multi-tables
+	// Nombre d'enregistrements par mapping de sortie, avec les memes indices que les noms de chunks
 	PLShared_LongintVector output_lvMappingWrittenRecords;
 
 	//////////////////////////////////////////////////////
 	// Variables du Master
 
-	// Tableau par table des liste de fichiers cree par chunk
-	// Chaque poste du tableau (un seul en mono-table) contient la liste des fichiers a concatener
+	// Listes possedees de chunks par mapping, aux memes indices que les resultats esclaves (NULL si inactif)
 	ObjectArray oaTableChunkFileNames;
 
 	// Resultats : nombre d'objets ecrits dans le transfert
 	longint lWrittenObjects;
 
-	// Nombre d'objet ecrits pour toutes les tables
-	// La valeur -1 est utilisee pour les tables non ouvertes
+	// Nombre d'enregistrements par mapping de sortie
+	// -1 pour les sorties inactives, 0 pour les sorties selectionnees sans enregistrement
 	LongintVector lvMappingWrittenRecords;
 };

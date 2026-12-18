@@ -44,7 +44,7 @@ public:
 	//   . indexation des champs de la table en lecture
 	// Les resultats ne sont pas transmis aux esclaves (sauf l'indexation des champs)
 	boolean ComputeOpenInformation(boolean bRead, boolean bIncludingClassMemory,
-				       PLSTDatabaseTextFile* outputDatabaseTextFile);
+				       const KWDatabase* outputDatabaseTextFile);
 	boolean IsOpenInformationComputed() const;
 
 	// Nettoyage des informations d'ouverture
@@ -71,7 +71,7 @@ public:
 	longint GetMinOpenNecessaryMemory() const;
 	longint GetMaxOpenNecessaryMemory() const;
 
-	// Memoire necessaire pour stocker le fichier d'une base en sortie a partir d'une base en lecture (0 sinon)
+	// Estimation de l'espace disque en sortie a partir de la base en lecture (0 sinon)
 	longint GetOutputNecessaryDiskSpace() const;
 
 	// Nombre maximum de taches elementaires qui devront etre traitees par les esclaves

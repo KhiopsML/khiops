@@ -34,7 +34,7 @@ void PLSTDatabaseTextFile::Reset()
 }
 
 boolean PLSTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bIncludingClassMemory,
-						     PLSTDatabaseTextFile* outputDatabaseTextFile)
+						     const KWDatabase* outputDatabaseTextFile)
 {
 	boolean bOk = true;
 	const boolean bTrace = GetPreparationTraceMode();
@@ -105,7 +105,7 @@ boolean PLSTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 		lInMemoryEstimatedFileObjectNumber = driver->GetInMemoryEstimatedObjectNumber(kwcClass, lTotalFileSize);
 
 		// Calcul de la taille memoire en sortie
-		if (outputDatabaseTextFile != NULL)
+		if (outputDatabaseTextFile != NULL and outputDatabaseTextFile->GetDatabaseName() != "")
 		{
 			lOutputNecessaryDiskSpace =
 			    driver->ComputeNecessaryDiskSpaceForFullWrite(kwcClass, lTotalFileSize);

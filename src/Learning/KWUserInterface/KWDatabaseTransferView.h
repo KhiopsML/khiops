@@ -64,13 +64,6 @@ protected:
 	// Le transfer se fait au format sparse ou dense selon les specifications de l'interface
 	KWClass* InternalBuildTransferredClass(KWClassDomain* transferredClassDomain, const KWClass* transferClass);
 
-	// Preparation de la classe de transfer (et de sa composition), en ne mettant en Load que les attributs
-	// transferables de facon a optimiser le nombre d'attributs calcules a traiter
-	void PrepareTransferClass(KWClass* transferClass);
-
-	// Nettoyage de la classe de transfert, en remettant tout en Load
-	void CleanTransferClass(KWClass* transferClass);
-
 	// Memorisation des donnees gerees par la fiche
 	ALString sClassName;
 	ALString sClassFileName;

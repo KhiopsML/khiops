@@ -311,6 +311,8 @@ void KWDatabaseTransferView::TransferDatabase()
 		if (workingTargetDatabase->IsMultiTableTechnology())
 		{
 			targetMTDatabase = cast(KWMTDatabase*, workingTargetDatabase);
+
+			// Sorties natives secondaires: detection des fichiers et avertissement sur les chemins inutilises
 			for (nMapping = 1; nMapping < targetMTDatabase->GetTableNumber(); nMapping++)
 			{
 				mapping = cast(KWMTDatabaseMapping*,
@@ -325,6 +327,15 @@ void KWDatabaseTransferView::TransferDatabase()
 							   " will not be written because its data path " +
 							   mapping->GetDataPath() + " contains an unused variable");
 				}
+			}
+
+			// Sorties derivees: detection des fichiers parmi les chemins deja filtres sur leur utilisation
+			for (nMapping = 0; nMapping < targetMTDatabase->GetDerivedTableMappingNumber(); nMapping++)
+			{
+				mapping = cast(KWMTDatabaseMapping*,
+					       targetMTDatabase->GetDerivedTableMappings()->GetAt(nMapping));
+				if (mapping->GetDataTableName() != "")
+					bHasWritableOutputFile = true;
 			}
 		}
 		if (not bHasWritableOutputFile)
@@ -459,18 +470,11 @@ void KWDatabaseTransferView::TransferDatabase()
 		TaskProgression::Start();
 		AddSimpleMessage("Deploy model " + sourceDatabase->GetClassName());
 
-		// Preparation de la classe de transfer pour optimiser le transfer
-		PrepareTransferClass(transferClass);
-
 		// Parametrage du format de sortie de la base
 		workingTargetDatabase->SetDenseOutputFormat(IsDenseOutputFormat());
 
 		// Appel de la tache de transfer
-		bOk = transferTask.Transfer(cast(KWMTDatabaseTextFile*, sourceDatabase),
-					    cast(KWMTDatabaseTextFile*, workingTargetDatabase), lRecordNumber);
-
-		// Nettoyage de la classe de transfer
-		CleanTransferClass(transferClass);
+		bOk = transferTask.Transfer(sourceDatabase, workingTargetDatabase, lRecordNumber);
 
 		// Fin suivi de la tache
 		TaskProgression::Stop();
@@ -856,52 +860,4 @@ KWClass* KWDatabaseTransferView::InternalBuildTransferredClass(KWClassDomain* tr
 	}
 	ensure(transferClass->IsCompiled());
 	return transferredClass;
-}
-
-void KWDatabaseTransferView::PrepareTransferClass(KWClass* transferClass)
-{
-	ObjectArray oaAllUsedClasses;
-	KWClass* kwcUsedClass;
-	int nClass;
-	KWAttribute* attribute;
-
-	// Parcours de toutes les classes utilisees
-	transferClass->BuildAllUsedClasses(&oaAllUsedClasses);
-	for (nClass = 0; nClass < oaAllUsedClasses.GetSize(); nClass++)
-	{
-		kwcUsedClass = cast(KWClass*, oaAllUsedClasses.GetAt(nClass));
-
-		// On passe en Unload tous les attributs calcules de type Object ou ObjectArray,
-		// ainsi que les attributs de type Structure
-		attribute = kwcUsedClass->GetHeadAttribute();
-		while (attribute != NULL)
-		{
-			if (KWType::IsRelation(attribute->GetType()) and attribute->GetAnyDerivationRule() != NULL)
-				attribute->SetLoaded(false);
-			if (attribute->GetType() == KWType::Structure)
-				attribute->SetLoaded(false);
-			kwcUsedClass->GetNextAttribute(attribute);
-		}
-	}
-
-	// Compilation de la classe
-	transferClass->GetDomain()->Compile();
-}
-
-void KWDatabaseTransferView::CleanTransferClass(KWClass* transferClass)
-{
-	ObjectArray oaAllUsedClasses;
-	KWClass* kwcUsedClass;
-	int nClass;
-
-	// Parcours de toutes les classes utilisees, pour tout mettre en Load
-	transferClass->BuildAllUsedClasses(&oaAllUsedClasses);
-	for (nClass = 0; nClass < oaAllUsedClasses.GetSize(); nClass++)
-	{
-		kwcUsedClass = cast(KWClass*, oaAllUsedClasses.GetAt(nClass));
-		kwcUsedClass->SetAllAttributesLoaded(true);
-	}
-
-	// Compilation de la classe
-	transferClass->GetDomain()->Compile();
 }

@@ -52,13 +52,14 @@ void PLMTDatabaseTextFile::Reset()
 }
 
 boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bIncludingClassMemory,
-						     PLMTDatabaseTextFile* outputDatabaseTextFile)
+						     const KWDatabase* outputDatabaseTextFile)
 {
 	boolean bOk = true;
 	const boolean bTrace = GetPreparationTraceMode();
 	boolean bCurrentVerboseMode;
 	KWMTDatabaseMapping* mapping;
-	KWMTDatabaseMapping* outputMapping;
+	const KWMTDatabase* outputMTDatabase;
+	const KWMTDatabaseMapping* outputMapping;
 	PLDataTableDriverTextFile* driver;
 	KWLoadIndexVector* livDataItemLoadIndexes;
 	IntVector* ivMainKeyIndexes;
@@ -68,16 +69,22 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 	longint lDatabaseClassNecessaryMemory;
 	int nReferenceBufferSize;
 	longint lMaxUsedFileSize;
+	int nMappingNumber;
 	int i;
 
 	require(outputDatabaseTextFile == NULL or bRead);
+	require(outputDatabaseTextFile == NULL or outputDatabaseTextFile->IsMultiTableTechnology());
 	require(not IsOpenedForRead() and not IsOpenedForWrite());
+	require(not bRead or not GetDerivedTableMappingMode());
+
+	// Acces en lecture seule aux mappings de la base en sortie
+	outputMTDatabase = cast(const KWMTDatabase*, outputDatabaseTextFile);
 
 	// Initialisation des resultats
 	CleanOpenInformation();
 
 	// Calcul du nombre de table principale locales
-	nMainLocalTableNumber = ComputeMainLocalTableNumber();
+	nMainLocalTableNumber = ComputeMainLocalTableNumber(bRead);
 
 	// Acces a la classe
 	kwcClass = KWClassDomain::GetCurrentDomain()->LookupClass(GetClassName());
@@ -108,6 +115,8 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 
 	// Initialisation recursive du mapping a partir de la table principale pour avoir des driver initialises
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
+	assert(bRead or CheckWriteMappings());
 	if (bRead)
 	{
 		// En lecture, on utilise la classe physique
@@ -117,6 +126,9 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 	{
 		// En ecriture, on utile la classe logique
 		DMTMPhysicalInitializeMapping(GetMainMapping(), kwcClass, false);
+
+		// Initialisation des mappings derives pour le calcul de leurs informations d'ouverture
+		DMTMPhysicalInitializeMapping(derivedMappingManager.GetMainMapping(), kwcClass, false);
 	}
 
 	// Nettoyage prealable
@@ -137,8 +149,8 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 	oaIndexedMappingsMainKeyIndexes.SetSize(GetMultiTableMappings()->GetSize());
 	ivUsedMappingFlags.SetSize(GetMultiTableMappings()->GetSize());
 
-	// Calcul des index pour tous les mappings, et recopie des caracteristiques des drivers
-	// dans leur version serialisee
+	// Informations indexees sur les mappings natifs uniquement
+	// En lecture, indexation des champs et memorisation des caracteristiques des drivers pour leur serialisation
 	lTotalFileSize = 0;
 	lTotalUsedFileSize = 0;
 	for (i = 0; i < GetMultiTableMappings()->GetSize(); i++)
@@ -227,11 +239,9 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 			oaIndexedMappingsMainKeyIndexes.SetAt(i, ivMainKeyIndexes);
 
 			// Estimation de la place disque necessaire en sortie
-			if (outputDatabaseTextFile != NULL)
+			if (outputMTDatabase != NULL)
 			{
-				outputMapping =
-				    cast(KWMTDatabaseMapping*,
-					 outputDatabaseTextFile->LookupMultiTableMapping(mapping->GetDataPath()));
+				outputMapping = outputMTDatabase->LookupMultiTableMapping(mapping->GetDataPath());
 
 				// Mise a jour de la taille estimee si necessaire
 				if (outputMapping != NULL and outputMapping->GetDataTableName() != "")
@@ -264,31 +274,44 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 	if (GetSelectionAttribute() != "")
 		lOutputNecessaryDiskSpace /= 20;
 
-	// Calcul de la taille de buffer preferree max et de la taille de fichier max pour les fichiers utilises, hors
-	// tables externes
+	// Provision disque globale d'un buffer standard si au moins une sortie derivee est selectionnee
+	if (outputMTDatabase != NULL)
+	{
+		for (i = 0; i < outputMTDatabase->GetDerivedTableMappingNumber(); i++)
+		{
+			if (outputMTDatabase->IsOutputMappingSelectedAt(outputMTDatabase->GetTableNumber() + i))
+			{
+				lOutputNecessaryDiskSpace += BufferedFile::nDefaultBufferSize;
+				break;
+			}
+		}
+	}
+
+	// Taille de buffer preferee des fichiers utilises, hors tables externes
+	// Parcours natif en lecture, etendu aux sorties derivees en ecriture
 	nDatabasePreferredBufferSize = 0;
 	lMaxUsedFileSize = 0;
-	for (i = 0; i < GetMainTableNumber(); i++)
+	nMappingNumber = GetTableNumber();
+	if (not bRead)
+		nMappingNumber = GetOutputMappingNumber();
+	assert(not bRead or nMappingNumber == lvFileSizes.GetSize());
+	for (i = 0; i < nMappingNumber; i++)
 	{
-		mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+		mapping = GetOutputMappingAt(i);
 		driver = cast(PLDataTableDriverTextFile*, mapping->GetDataTableDriver());
 
-		// En lecture, on ne prend que les fichiers multi-table utilises
-		if (bRead and driver != NULL)
+		if (driver != NULL and not mapping->GetExternalTable())
 		{
 			nDatabasePreferredBufferSize =
 			    max(nDatabasePreferredBufferSize,
 				PLRemoteFileService::GetPreferredBufferSize(mapping->GetDataTableName()));
-			lMaxUsedFileSize = max(lMaxUsedFileSize, lvFileSizes.GetAt(i));
+			if (bRead)
+				lMaxUsedFileSize = max(lMaxUsedFileSize, lvFileSizes.GetAt(i));
 		}
-		// En ecriture, seuls les mappings avec un fichier de sortie specifie contribuent au buffer prefere.
-		else if (not bRead and driver != NULL)
-			nDatabasePreferredBufferSize =
-			    max(nDatabasePreferredBufferSize,
-				PLRemoteFileService::GetPreferredBufferSize(mapping->GetDataTableName()));
 	}
 
-	// Exigences sur la taille du buffer de lecture
+	// Exigences sur la taille des buffers
+	assert(nDatabasePreferredBufferSize > 0);
 	nReadSizeMin = SystemFile::nMinPreferredBufferSize;
 	nReadSizeMax =
 	    (SystemFile::nMaxPreferredBufferSize / nDatabasePreferredBufferSize) * nDatabasePreferredBufferSize;
@@ -376,8 +399,11 @@ boolean PLMTDatabaseTextFile::ComputeOpenInformation(boolean bRead, boolean bInc
 		cout << "\tOk\t" << BooleanToString(bOk) << "\n";
 	}
 
-	// Nettoyage
+	// Nettoyage des mappings physiques natifs et derives utilises pour l'estimation
 	DMTMPhysicalTerminateMapping(GetMainMapping());
+	DMTMPhysicalTerminateMapping(derivedMappingManager.GetMainMapping());
+
+	// Nettoyage des dictionnaires de travail
 	if (bRead)
 		DeletePhysicalClass();
 	kwcClass = NULL;
@@ -431,21 +457,6 @@ KWMTDatabaseMapping* PLMTDatabaseTextFile::GetUsedMappingAt(int nTableIndex) con
 		return NULL;
 	else
 		return mappingManager.GetMappingAt(nTableIndex);
-}
-
-int PLMTDatabaseTextFile::ComputeUsedMappingNumber() const
-{
-	int nUsedMappingNumber;
-	int i;
-
-	require(IsOpenInformationComputed());
-	require(GetTableNumber() == ivUsedMappingFlags.GetSize());
-
-	// Il suffit de compter le nombre d'elements non nuls, sans avoir besoin de resynchroniser le tableau
-	nUsedMappingNumber = 0;
-	for (i = 0; i < ivUsedMappingFlags.GetSize(); i++)
-		nUsedMappingNumber += ivUsedMappingFlags.GetAt(i);
-	return nUsedMappingNumber;
 }
 
 const KWClass* PLMTDatabaseTextFile::GetUsedMappingHeaderLineClassAt(int nIndex) const
@@ -702,7 +713,8 @@ void PLMTDatabaseTextFile::SetOutputBufferedFileAt(KWMTDatabaseMapping* mapping,
 {
 	require(IsOpenedForWrite());
 	require(mapping != NULL);
-	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping);
+	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping or
+		LookupDerivedTableMapping(mapping->GetDataPath()) == mapping);
 	require(mapping->GetDataTableDriver() != NULL);
 	cast(PLDataTableDriverTextFile*, mapping->GetDataTableDriver())->SetOutputBuffer(buffer);
 }
@@ -711,7 +723,8 @@ OutputBufferedFile* PLMTDatabaseTextFile::GetOutputBufferedFileAt(KWMTDatabaseMa
 {
 	require(IsOpenedForWrite());
 	require(mapping != NULL);
-	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping);
+	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping or
+		LookupDerivedTableMapping(mapping->GetDataPath()) == mapping);
 	if (mapping->GetDataTableDriver() == NULL)
 		return NULL;
 	else
@@ -839,13 +852,14 @@ boolean PLMTDatabaseTextFile::CreateOutputBuffers()
 
 	require(IsOpenedForWrite());
 
-	// Parcours des mapping pour creer et ouvrir les buffers en ecriture
-	for (i = 0; i < GetTableNumber(); i++)
+	// Parcours des mappings selectionnes pour creer leurs buffers en ecriture
+	for (i = 0; i < GetOutputMappingNumber(); i++)
 	{
-		mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+		mapping = GetOutputMappingAt(i);
+		assert(not IsOutputMappingSelectedAt(i) or mapping->GetDataTableDriver() != NULL);
 
-		// On ne considere que les mapping des tables internes
-		if (not IsReferencedClassMapping(mapping) and IsMappingInitialized(mapping))
+		// Creation du buffer uniquement pour les sorties selectionnees
+		if (IsOutputMappingSelectedAt(i))
 		{
 			// Creation et initialisation du buffer pour la base de sortie
 			outputBuffer = new OutputBufferedFile;
@@ -872,6 +886,7 @@ boolean PLMTDatabaseTextFile::OpenOutputBuffers(const PLParallelTask* task, int 
 	KWMTDatabaseMapping* mapping;
 	ALString sChunkBaseName;
 	ALString sChunkFileName;
+	ALString sErrorMessage;
 	ALString sTmp;
 
 	require(IsOpenedForWrite());
@@ -880,14 +895,14 @@ boolean PLMTDatabaseTextFile::OpenOutputBuffers(const PLParallelTask* task, int 
 	require(svOutputBufferFileNames != NULL);
 
 	// Parcours des mapping pour creer et ouvrir les buffers en ecriture
-	svOutputBufferFileNames->SetSize(GetTableNumber());
+	svOutputBufferFileNames->SetSize(GetOutputMappingNumber());
 	svOutputBufferFileNames->Initialize();
-	for (i = 0; i < GetTableNumber(); i++)
+	for (i = 0; i < GetOutputMappingNumber(); i++)
 	{
-		mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+		mapping = GetOutputMappingAt(i);
 
-		// On ne considere que les mapping des tables internes
-		if (not IsReferencedClassMapping(mapping) and IsMappingInitialized(mapping))
+		// Ouverture d'un chunk uniquement pour les sorties selectionnees
+		if (IsOutputMappingSelectedAt(i))
 		{
 			outputBuffer = GetOutputBufferedFileAt(mapping);
 			check(outputBuffer);
@@ -910,7 +925,10 @@ boolean PLMTDatabaseTextFile::OpenOutputBuffers(const PLParallelTask* task, int 
 			}
 			if (not bOk)
 			{
-				AddError("Unable to open target database " + GetDatabaseName());
+				sErrorMessage = "Unable to open target database " + mapping->GetDataTableName();
+				if (mapping->GetDataPath() != "")
+					sErrorMessage += " (data path " + mapping->GetDataPath() + ")";
+				AddError(sErrorMessage);
 				break;
 			}
 		}
@@ -946,9 +964,9 @@ boolean PLMTDatabaseTextFile::CloseOutputBuffers()
 	if (IsOpenedForWrite())
 	{
 		Global::ActivateErrorFlowControl();
-		for (i = 0; i < GetTableNumber(); i++)
+		for (i = 0; i < GetOutputMappingNumber(); i++)
 		{
-			mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+			mapping = GetOutputMappingAt(i);
 			outputBuffer = GetOutputBufferedFileAt(mapping);
 			if (outputBuffer != NULL)
 			{
@@ -978,9 +996,9 @@ boolean PLMTDatabaseTextFile::DeleteOutputBuffers()
 	// Parcours des mapping pour fermer les buffers en ecriture
 	if (IsOpenedForWrite())
 	{
-		for (i = 0; i < GetTableNumber(); i++)
+		for (i = 0; i < GetOutputMappingNumber(); i++)
 		{
-			mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(i));
+			mapping = GetOutputMappingAt(i);
 			outputBuffer = GetOutputBufferedFileAt(mapping);
 			if (outputBuffer != NULL)
 			{
@@ -1042,7 +1060,8 @@ void PLMTDatabaseTextFile::CleanMapping(KWMTDatabaseMapping* mapping)
 PLDataTableDriverTextFile* PLMTDatabaseTextFile::GetDriverAt(KWMTDatabaseMapping* mapping)
 {
 	require(mapping != NULL);
-	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping);
+	require(LookupMultiTableMapping(mapping->GetDataPath()) == mapping or
+		LookupDerivedTableMapping(mapping->GetDataPath()) == mapping);
 	return cast(PLDataTableDriverTextFile*, mapping->GetDataTableDriver());
 }
 
@@ -1255,7 +1274,7 @@ void PLMTDatabaseTextFile::ComputeMemoryGuardOpenInformation()
 	lEstimatedMinSingleInstanceMemoryLimit +=
 	    max(InputBufferedFile::GetDefaultMaxLineLength(), InputBufferedFile::GetMaxLineLength());
 	lEstimatedMaxSingleInstanceMemoryLimit +=
-	    4 * max(InputBufferedFile::GetDefaultMaxLineLength(), InputBufferedFile::GetMaxLineLength());
+	    4LL * max(InputBufferedFile::GetDefaultMaxLineLength(), InputBufferedFile::GetMaxLineLength());
 
 	// Destruction des data paths de gestion des objets
 	objectDataPathManager.Reset();
@@ -1275,23 +1294,26 @@ longint PLMTDatabaseTextFile::ComputeBufferNecessaryMemory(boolean bRead, int nB
 {
 	longint lNecessaryMemory;
 	int i;
-	KWMTDatabaseMapping* mapping;
 
 	require(nBufferSize >= 0);
 
-	// Parcours des mapping utilises pour prendre en compte les tailles des buffers
+	// Cumul des buffers natifs utilises, limites par la taille des fichiers en lecture uniquement
 	lNecessaryMemory = 0;
 	for (i = 0; i < GetTableNumber(); i++)
 	{
-		mapping = GetUsedMappingAt(i);
-		assert(mapping == NULL or mapping == mappingManager.GetMappingAt(i));
-
-		// Test si mapping utilise
-		if (mapping != NULL)
-		{
-			// Mise a jour de la de memoire necessaire, en tenant compte des tailles de fichier
+		if (GetUsedMappingAt(i) != NULL)
 			lNecessaryMemory += PLDataTableDriverTextFile::ComputeBufferNecessaryMemory(
 			    bRead, nBufferSize, lvFileSizes.GetAt(i));
+	}
+
+	// Ajout des buffers des sorties derivees selectionnees en ecriture
+	if (not bRead)
+	{
+		for (i = GetTableNumber(); i < GetOutputMappingNumber(); i++)
+		{
+			if (IsOutputMappingSelectedAt(i))
+				lNecessaryMemory +=
+				    PLDataTableDriverTextFile::ComputeBufferNecessaryMemory(false, nBufferSize, 0);
 		}
 	}
 	return lNecessaryMemory;
@@ -1310,7 +1332,7 @@ KWDataTableDriver* PLMTDatabaseTextFile::CreateDataTableDriver(KWMTDatabaseMappi
 	require(mapping != NULL);
 
 	// Cas d'une table reference, geree par des fichiers
-	if (IsReferencedClassMapping(mapping))
+	if (mapping->GetExternalTable())
 	{
 		dataTableDriverTextFileCreator.SetHeaderLineUsed(GetHeaderLineUsed());
 		dataTableDriverTextFileCreator.SetFieldSeparator(GetFieldSeparator());
@@ -1359,25 +1381,38 @@ KWDataTableDriver* PLMTDatabaseTextFile::CreateDataTableDriver(KWMTDatabaseMappi
 	}
 }
 
-int PLMTDatabaseTextFile::ComputeMainLocalTableNumber()
+int PLMTDatabaseTextFile::ComputeMainLocalTableNumber(boolean bRead)
 {
 	int nNumber;
 	KWMTDatabaseMapping* mapping;
 	int nTable;
 
-	// Comptage des tables principale avec mapping vers un fichier local
+	// Comptage des tables natives locales en lecture
 	nNumber = 0;
-	for (nTable = 0; nTable < GetMainTableNumber(); nTable++)
+	if (bRead)
 	{
-		mapping = cast(KWMTDatabaseMapping*, GetMultiTableMappings()->GetAt(nTable));
-		if (mapping != NULL and mapping->GetClassName() != "" and
-		    FileService::IsLocalURI(mapping->GetDataTableName()))
-			nNumber++;
+		for (nTable = 0; nTable < GetTableNumber(); nTable++)
+		{
+			mapping = GetOutputMappingAt(nTable);
+			if (not mapping->GetExternalTable() and mapping->GetClassName() != "" and
+			    FileService::IsLocalURI(mapping->GetDataTableName()))
+				nNumber++;
+		}
+	}
+	// Comptage des sorties locales selectionnees, natives ou derivees, en ecriture
+	else
+	{
+		for (nTable = 0; nTable < GetOutputMappingNumber(); nTable++)
+		{
+			mapping = GetOutputMappingAt(nTable);
+			if (IsOutputMappingSelectedAt(nTable) and FileService::IsLocalURI(mapping->GetDataTableName()))
+				nNumber++;
+		}
 	}
 	return nNumber;
 }
 
-///////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////
 // Implementation de la classe PLShared_MTDatabaseTextFile
 
 PLShared_MTDatabaseTextFile::PLShared_MTDatabaseTextFile() {}
@@ -1400,6 +1435,7 @@ void PLShared_MTDatabaseTextFile::SerializeObject(PLSerializer* serializer, cons
 	PLMTDatabaseTextFile* database;
 	int i;
 	KWMTDatabaseMapping* mapping;
+	PLShared_MTDatabaseMapping shared_mapping;
 	debug(boolean bInitialSilentMode);
 	PLShared_ObjectArray shared_oaIndexedMappingsDataItemLoadIndexes(new PLShared_LoadIndexVector);
 	PLShared_ObjectArray shared_oaIndexedMappingsMainKeyIndexes(new PLShared_IntVector);
@@ -1441,13 +1477,12 @@ void PLShared_MTDatabaseTextFile::SerializeObject(PLSerializer* serializer, cons
 	{
 		mapping = cast(KWMTDatabaseMapping*, database->GetMultiTableMappings()->GetAt(i));
 
-		// Serialisation des informations de mapping
-		serializer->PutBoolean(mapping->GetExternalTable());
-		serializer->PutString(mapping->GetOriginClassName());
-		serializer->PutString(mapping->GetClassName());
-		serializer->PutStringVector(mapping->GetAttributeNames());
-		serializer->PutString(mapping->GetDataTableName());
+		// Serialisation commune aux mappings natifs et derives
+		shared_mapping.SerializeObject(serializer, mapping);
 	}
+
+	// Ecriture des specifications des mappings du gestionnaire derive
+	SerializeDerivedMappings(serializer, database);
 
 	// Ecriture du vecteur d'indicateur des mappings utilises
 	serializer->PutIntVector(&database->ivUsedMappingFlags);
@@ -1500,6 +1535,8 @@ void PLShared_MTDatabaseTextFile::DeserializeObject(PLSerializer* serializer, Ob
 	int nMappingNumber;
 	int i;
 	KWMTDatabaseMapping* mapping;
+	ObjectArray oaMappings;
+	PLShared_MTDatabaseMapping shared_mapping;
 	PLShared_ObjectArray shared_oaIndexedMappingsDataItemLoadIndexes(new PLShared_LoadIndexVector);
 	PLShared_ObjectArray shared_oaIndexedMappingsMainKeyIndexes(new PLShared_IntVector);
 
@@ -1531,23 +1568,14 @@ void PLShared_MTDatabaseTextFile::DeserializeObject(PLSerializer* serializer, Ob
 	assert(database->mappingManager.GetMappingNumber() == 1);
 	for (i = 0; i < nMappingNumber; i++)
 	{
-		// Le premier mapping est pre-existant (table principale)
-		if (i == 0)
-			mapping = database->GetMainMapping();
-		// Les autre sont a creer
-		else
-		{
-			mapping = new KWMTDatabaseMapping;
-			database->mappingManager.GetMappings()->Add(mapping);
-		}
-
-		// Deserialisation du mapping
-		mapping->SetExternalTable(serializer->GetBoolean());
-		mapping->SetOriginClassName(serializer->GetString());
-		mapping->SetClassName(serializer->GetString());
-		serializer->GetStringVector(&mapping->svAttributeNames);
-		mapping->SetDataTableName(serializer->GetString());
+		mapping = new KWMTDatabaseMapping;
+		shared_mapping.DeserializeObject(serializer, mapping);
+		oaMappings.Add(mapping);
 	}
+	database->mappingManager.ImportDataPaths(&oaMappings);
+
+	// Lecture des mappings derives sans recalculer leur liste a partir des dictionnaires
+	DeserializeDerivedMappings(serializer, database);
 
 	// Lecture du vecteur d'indicateur des mappings utilises
 	serializer->GetIntVector(&database->ivUsedMappingFlags);
@@ -1594,4 +1622,61 @@ void PLShared_MTDatabaseTextFile::DeserializeObject(PLSerializer* serializer, Ob
 inline Object* PLShared_MTDatabaseTextFile::Create() const
 {
 	return new PLMTDatabaseTextFile;
+}
+
+void PLShared_MTDatabaseTextFile::SerializeDerivedMappings(PLSerializer* serializer,
+							   const PLMTDatabaseTextFile* database) const
+{
+	const KWMTDatabaseDerivedMappingManager* manager;
+	const KWMTDatabaseMapping* mapping;
+	PLShared_MTDatabaseMapping shared_mapping;
+	int i;
+
+	// Serialisation de tous les mappings du gestionnaire derive, y compris ceux sans attribut derive dans leur data path
+	manager = &database->derivedMappingManager;
+	serializer->PutBoolean(database->GetDerivedTableMappingMode());
+	serializer->PutInt(manager->GetDataPathNumber());
+	for (i = 0; i < manager->GetDataPathNumber(); i++)
+	{
+		mapping = cast(const KWMTDatabaseMapping*, manager->GetDataPathAt(i));
+		assert(not mapping->GetExternalTable());
+		shared_mapping.SerializeObject(serializer, mapping);
+	}
+
+	// Serialisation des data paths des mappings derives accessibles, dans l'ordre de la base source
+	serializer->PutInt(manager->GetDerivedTableMappingNumber());
+	for (i = 0; i < manager->GetDerivedTableMappingNumber(); i++)
+	{
+		mapping = manager->GetDerivedTableMappingAt(i);
+		serializer->PutString(mapping->GetDataPath());
+	}
+}
+
+void PLShared_MTDatabaseTextFile::DeserializeDerivedMappings(PLSerializer* serializer,
+							     PLMTDatabaseTextFile* database) const
+{
+	KWMTDatabaseDerivedMappingManager* manager;
+	KWMTDatabaseMapping* mapping;
+	ObjectArray oaMappings;
+	StringVector svPublicDataPaths;
+	PLShared_MTDatabaseMapping shared_mapping;
+	int nMappingNumber;
+	int i;
+
+	// Lecture des specifications des mappings du gestionnaire derive, sans consulter les dictionnaires
+	database->bDerivedTableMappingMode = serializer->GetBoolean();
+	manager = &database->derivedMappingManager;
+	nMappingNumber = serializer->GetInt();
+	for (i = 0; i < nMappingNumber; i++)
+	{
+		mapping = new KWMTDatabaseMapping;
+		shared_mapping.DeserializeObject(serializer, mapping);
+		oaMappings.Add(mapping);
+	}
+
+	// Lecture des data paths des mappings derives accessibles, dans l'ordre de la base source
+	nMappingNumber = serializer->GetInt();
+	for (i = 0; i < nMappingNumber; i++)
+		svPublicDataPaths.Add(serializer->GetString());
+	manager->ImportMappings(&oaMappings, &svPublicDataPaths);
 }

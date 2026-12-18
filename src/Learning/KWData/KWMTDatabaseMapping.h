@@ -6,12 +6,15 @@
 
 class KWMTDatabaseMapping;
 class KWMTDatabaseMappingManager;
+class PLShared_MTDatabaseMapping;
 
 #include "Object.h"
 #include "KWDataPath.h"
 #include "KWDataTableDriver.h"
 #include "KWObjectKey.h"
 #include "KWLoadIndex.h"
+#include "PLSerializer.h"
+#include "PLSharedObject.h"
 
 ////////////////////////////////////////////////////////////
 // Classe KWMTDatabaseMapping
@@ -57,7 +60,7 @@ protected:
 	friend class KWMTDatabase;
 	friend class PLMTDatabaseTextFile;
 	friend class KWMTDatabaseStream;
-	friend class PLShared_MTDatabaseTextFile;
+	friend class PLShared_MTDatabaseMapping;
 
 	// Nom de la table de donnees
 	ALString sDataTableName;
@@ -146,6 +149,12 @@ public:
 	// Libelles utilisateur redefinis pour etre ceux de la base de donnee
 	const ALString GetClassLabel() const override;
 	const ALString GetObjectLabel() const override;
+
+	/////////////////////////////
+	//// Implementation
+protected:
+	// Acces a la methode protegee heritee ImportDataPaths
+	friend class PLShared_MTDatabaseTextFile;
 };
 
 ////////////////////////////////////////////////////////////
@@ -178,6 +187,9 @@ public:
 	// Nombre de mappings derives
 	int GetDerivedTableMappingNumber() const;
 
+	// Acces aux mappings derives
+	KWMTDatabaseMapping* GetDerivedTableMappingAt(int nIndex) const;
+
 	// Acces au tableau des mappings derives
 	ObjectArray* GetDerivedTableMappings();
 
@@ -190,17 +202,18 @@ public:
 	// Creation pour renvoyer une instance du meme type dynamique
 	KWDataPathManager* Create() const override;
 
-	// Calcul des seuls data paths issus de la table principale et mise a jour de la vue des mappings derives
+	// Calcul des seuls data paths issus de la table principale et mise a jour du tableau des mappings derives
 	void ComputeAllDataPaths(const KWClass* mainClass) override;
 
-	// Copie avec reconstruction de la vue des mappings derives
+	// Copie avec reconstruction du tableau des mappings derives
 	void CopyFrom(const KWDataPathManager* aSource) override;
 
-	// Reinitialisation du gestionnaire et de la vue des mappings derives
+	// Reinitialisation du gestionnaire et du tableau des mappings derives
 	void Reset() override;
 
-	// Verification de la validite des specifications de mapping par data path
-	boolean CheckPartially(boolean bWriteOnly) const;
+	// Verification des specifications de mappings de sortie, sans table externe
+	// Seuls les mappings dont le data path contient un attribut derive peuvent avoir un fichier
+	boolean Check() const override;
 
 	// Memoire utilisee par le gestionnaire et son createur de data path
 	longint GetUsedMemory() const override;
@@ -212,21 +225,49 @@ public:
 	/////////////////////////////
 	//// Implementation
 protected:
-	// Le graphe est construit uniquement depuis la table principale, y compris les chemins natifs
-	// intermediaires necessaires pour atteindre une relation derivee plus profonde. Ce gestionnaire
-	// conserve ce graphe et construit ensuite une vue non proprietaire contenant chaque chemin qui
-	// traverse au moins une relation derivee et dont tous les attributs sont utilises.
-	// La vue ne supprime ni ne deduplique les mappings du graphe.
+	friend class PLShared_MTDatabaseTextFile;
+
+	// Les data paths sont calcules a partir de la table principale, y compris ceux sans attribut derive
+	// necessaires pour acceder aux tables derivees. Tous les mappings sont conserves par le gestionnaire.
+	// Le tableau oaDerivedTableMappings contient seulement des pointeurs vers les mappings dont le data path
+	// contient au moins un attribut derive et dont tous les attributs sont utilises.
 
 	// Active le parcours des chemins derives exportables depuis la seule table principale,
 	// y compris les references locales, en s'arretant avant les references aux tables externes
 	boolean IsDerivedPathManaged() const override;
 
-	// Reconstruit la vue des mappings derives entierement utilises
+	// Reconstruit le tableau des mappings derives entierement utilises
 	void RebuildDerivedTableMappingsView();
 
-	// Pointeurs vers les mappings derives du graphe complet
+	// Service avance de deserialisation, sans consultation des dictionnaires
+	// Remplace les mappings existants et restaure les mappings derives accessibles dans l'ordre des chemins fournis
+	// Memoire: les mappings fournis appartiennent a l'appele; le tableau oaMappings est vide en sortie
+	void ImportMappings(ObjectArray* oaMappings, const StringVector* svPublicDataPaths);
+
+	// Pointeurs vers les mappings derives, qui appartiennent au gestionnaire
 	ObjectArray oaDerivedTableMappings;
+};
+
+///////////////////////////////////////////////////
+// Classe PLShared_MTDatabaseMapping
+// Serialisation commune des specifications de mappings natifs et derives.
+// Les liens entre mappings, le driver, l'index de chargement et le type de l'attribut mappe,
+// ainsi que les objets et cles memorises pour la lecture, ne sont pas serialises.
+class PLShared_MTDatabaseMapping : public PLSharedObject
+{
+public:
+	// Constructeur
+	PLShared_MTDatabaseMapping();
+	~PLShared_MTDatabaseMapping();
+
+	// Serialisation des specifications; la deserialisation remplit un nouveau mapping
+	void SerializeObject(PLSerializer* serializer, const Object* o) const override;
+	void DeserializeObject(PLSerializer* serializer, Object* o) const override;
+
+	///////////////////////////////////////////////////////////////////////////////
+	///// Implementation
+protected:
+	Object* Create() const override;
 };
 
 ////////////////////////////////////////////////////////////

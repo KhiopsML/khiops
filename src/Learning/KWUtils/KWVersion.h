@@ -173,4 +173,5 @@ boolean GetImportanceMode();
 
 // Indicateur du mode de deploiement des tables derivees (defaut: false)
 // Ce mode est controlable par la variable d'environnement KhiopsDerivedTableDeploymentMode a true ou false
+// Temporaire; en attendant la version 11.1.0
 boolean GetDerivedTableDeploymentMode();

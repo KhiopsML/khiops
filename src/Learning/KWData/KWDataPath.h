@@ -71,7 +71,6 @@ public:
 	virtual boolean GetCreatedObjects() const;
 	virtual void SetCreatedObjects(boolean bValue);
 
-	////////////////////////////////////////////////////////////////
 	// Gestion des data paths contenant une relation derivee
 	// Indique si le data path contient au moins une relation derivee
 	boolean GetDerivedPath() const;
@@ -346,6 +345,11 @@ protected:
 
 	// Affichage d'un tableau de data paths
 	void WriteDataPathArray(ostream& ost, const ALString& sTitle, const ObjectArray* oaDataPathArray) const;
+
+	// Service avance de deserialisation, sans consultation des dictionnaires
+	// Remplace les data paths existants et retablit leurs relations parent-enfants et les acces par chemin
+	// Memoire: les data paths fournis appartiennent a l'appele; le tableau est vide en sortie
+	void ImportDataPaths(ObjectArray* oaImportedDataPaths);
 
 	// Data path principal
 	KWDataPath* mainDataPath;

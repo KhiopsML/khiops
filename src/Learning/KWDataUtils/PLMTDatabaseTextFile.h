@@ -41,11 +41,12 @@ public:
 	// dimensionnment fin des ressources
 	// Le parametre outputDatabaseTextFile est optionnel, et n'est utilise que pour l'estimation
 	// de la place disque pour une base en sortie
+	// La base en sortie doit utiliser la technologie multi-tables
 	//   . taille des fichiers en lecture
 	//   . memoire minimum necessaire pour l'ouverture de la base
 	//   . indexation des champs de la table en lecture
 	boolean ComputeOpenInformation(boolean bRead, boolean bIncludingClassMemory,
-				       PLMTDatabaseTextFile* outputDatabaseTextFile);
+				       const KWDatabase* outputDatabaseTextFile);
 	boolean IsOpenInformationComputed() const;
 
 	// Nettoyage des informations d'ouverture
@@ -54,9 +55,6 @@ public:
 	// Acces aux mappings effectivement utilises, avec un index de table parmi toutes les tables possibles
 	// Les mappings renvoyes sont a NULL s'il ne sont pas utilises
 	KWMTDatabaseMapping* GetUsedMappingAt(int nTableIndex) const;
-
-	// Nombre de mapping effectivement utilises, c'est a dire non NULL
-	int ComputeUsedMappingNumber() const;
 
 	// Acces aux classes de gestion des ligne d'entete par table
 	// Renvoie NULL pour les entete pour des tables non encore utiliseees
@@ -92,7 +90,7 @@ public:
 	longint GetMinOpenNecessaryMemory() const;
 	longint GetMaxOpenNecessaryMemory() const;
 
-	// Memoire necessaire pour stocker le fichier d'une base en sortie a partir d'une base en lecture (0 sinon)
+	// Estimation de l'espace disque en sortie a partir de la base en lecture (0 sinon)
 	longint GetOutputNecessaryDiskSpace() const;
 
 	// Nombre maximum de taches elementaires qui devront etre traitees par les esclaves
@@ -139,8 +137,7 @@ public:
 
 	// Creation, ouverture, fermeture et destruction des buffers de fichier pour la base de sortie
 	// Les noms de fichier cree par OpenOutputBuffers sont locaux a chaque SlaveProcess
-	// Le vecteur de noms de fichier  en sortie est de meme taille que les tables de la base
-	// (non vide uniquement pour les fichier crees)
+	// Les noms suivent GetOutputMappingAt, avec un nom vide pour les mappings sans fichier
 	boolean CreateOutputBuffers();
 	boolean OpenOutputBuffers(const PLParallelTask* task, int nTaskIndex, StringVector* svOutputBufferFileNames);
 	boolean CloseOutputBuffers();
@@ -158,7 +155,7 @@ public:
 	// Nettoyage d'un mapping de ses informations de contexte (last key ou last object)
 	void CleanMapping(KWMTDatabaseMapping* mapping);
 
-	// Acces au driver associe au mapping
+	// Acces au driver associe a un mapping natif ou derive (NULL si non initialise)
 	PLDataTableDriverTextFile* GetDriverAt(KWMTDatabaseMapping* mapping);
 
 	// Reimplementation de methodes pour les rendre publiques
@@ -178,8 +175,10 @@ protected:
 	// Creation de driver, a l'usage des mappings des tables principales et secondaires
 	KWDataTableDriver* CreateDataTableDriver(KWMTDatabaseMapping* mapping) const override;
 
-	// Calcul du nombre de tables principales, hors tables externes, avec des fichiers locaux (sans URI)
-	int ComputeMainLocalTableNumber();
+	// Nombre de fichiers locaux (sans URI ou avec une URI locale), hors tables externes
+	// En lecture, tables natives ; en ecriture, sorties selectionnees natives ou derivees
+	// Sert a choisir l'ouverture a la demande pour respecter la limite de fichiers ouverts simultanement
+	int ComputeMainLocalTableNumber(boolean bRead);
 
 	// Resultat de l'appel de la methode ComputeOpenInformation
 	// Note: le memoryGuard gere lui meme ses informations de memoire min et max necessaire
@@ -223,7 +222,7 @@ protected:
 
 ///////////////////////////////////////////////////
 // Classe PLShared_MTDatabaseTextFile
-// Serialisation de la classe KWSTDatabaseTextFile
+// Serialisation de la classe PLMTDatabaseTextFile
 class PLShared_MTDatabaseTextFile : public PLSharedObject
 {
 public:
@@ -235,8 +234,7 @@ public:
 	void SetDatabase(PLMTDatabaseTextFile* database);
 	PLMTDatabaseTextFile* GetDatabase();
 
-	// Reimplementation des methodes virtuelles, avec transfer des specification de la base ainsi que des index
-	// d'attribut par mapping
+	// Serialisation des specifications de la base et des index des attributs par mapping
 	void SerializeObject(PLSerializer* serializer, const Object* o) const override;
 	void DeserializeObject(PLSerializer* serializer, Object* o) const override;
 
@@ -244,4 +242,9 @@ public:
 	///// Implementation
 protected:
 	Object* Create() const override;
+
+	// Serialisation des specifications des mappings du gestionnaire derive et de la liste des data paths accessibles
+	// Les drivers et les index de chargement des attributs mappes ne sont pas serialises
+	void SerializeDerivedMappings(PLSerializer* serializer, const PLMTDatabaseTextFile* database) const;
+	void DeserializeDerivedMappings(PLSerializer* serializer, PLMTDatabaseTextFile* database) const;
 };

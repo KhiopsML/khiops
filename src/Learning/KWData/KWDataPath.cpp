@@ -243,7 +243,7 @@ void KWDataPath::ComputeEstimatedMemoryForObjectCreation(KWClassDomain* classDom
 				// On compte 1 dans le cas des entites en relation 0-1.
 				// On n'utilise pas une augmentation exponentielle, plus naturelle, avoir avoir des exigences minimalistes
 				if (nDataPathCreatingTableNumber > 0)
-					lCreatedObjectNumber = nBaseCreatedObjectNumberPerTable *
+					lCreatedObjectNumber = (longint)nBaseCreatedObjectNumberPerTable *
 							       nDataPathCreatingTableNumber *
 							       nDataPathCreatingTableNumber;
 				else
@@ -1042,9 +1042,10 @@ KWDataPath* KWDataPathManager::CreateDataPath(ObjectDictionary* odReferenceClass
 		// Dans le cas standard, pour le mapping multi-tables; on prend en compte
 		// tous les attributs de type relation, charges en memoire ou non
 		// Dans le cas des data paths de gestion des creations d'objet, on ne prend
-		// pas en compte que les attributs charges en memoire, pour des raison d'optimisation
+		// en compte que les attributs utilises, independamment de leur chargement en memoire (Loaded),
+		// qui est un detail d'implementation sans lien avec la specification utilisateur
 		if (KWType::IsRelation(attribute->GetType()) and attribute->GetClass() != NULL and
-		    (not IsRuleCreationManaged() or attribute->GetLoaded()))
+		    (not IsRuleCreationManaged() or attribute->GetUsed()))
 		{
 			// Cas d'un attribut natif de la composition (sans regle de derivation)
 			if (attribute->GetAnyDerivationRule() == NULL)
@@ -1233,5 +1234,47 @@ void KWDataPathManager::WriteDataPathArray(ostream& ost, const ALString& sTitle,
 		ost << n + 1 << "\t";
 		dataPath->WriteLineReport(ost);
 		ost << "\n";
+	}
+}
+
+void KWDataPathManager::ImportDataPaths(ObjectArray* oaImportedDataPaths)
+{
+	KWDataPath* dataPath;
+	KWDataPath* parentDataPath;
+	int i;
+
+	require(oaImportedDataPaths != NULL and oaImportedDataPaths != &oaDataPaths);
+	require(oaImportedDataPaths->GetSize() > 0);
+
+	// Adoption des definitions et reconstruction de l'index, sans consulter les dictionnaires
+	Reset();
+	oaDataPaths.CopyFrom(oaImportedDataPaths);
+	oaImportedDataPaths->RemoveAll();
+	mainDataPath = cast(KWDataPath*, oaDataPaths.GetAt(0));
+	assert(not mainDataPath->GetExternalTable() and mainDataPath->GetDataPathAttributeNumber() == 0);
+	for (i = 0; i < oaDataPaths.GetSize(); i++)
+	{
+		dataPath = cast(KWDataPath*, oaDataPaths.GetAt(i));
+		assert(dataPath->GetConstComponents()->GetSize() == 0);
+		assert(LookupDataPath(dataPath->GetDataPath()) == NULL);
+		dataPath->SetDataPathManager(this);
+		odDataPaths.SetAt(dataPath->GetDataPath(), dataPath);
+	}
+
+	// Les racines externes restent distinctes de la composition issue de la table principale
+	for (i = 1; i < oaDataPaths.GetSize(); i++)
+	{
+		dataPath = cast(KWDataPath*, oaDataPaths.GetAt(i));
+		if (dataPath->GetDataPathAttributeNumber() == 0)
+		{
+			assert(dataPath->GetExternalTable());
+			oaExternalRootDataPaths.Add(dataPath);
+		}
+		else
+		{
+			parentDataPath = cast(KWDataPath*, LookupDataPath(dataPath->GetParentDataPathAt(1)));
+			assert(parentDataPath != NULL);
+			parentDataPath->GetComponents()->Add(dataPath);
+		}
 	}
 }
