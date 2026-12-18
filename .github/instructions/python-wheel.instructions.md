@@ -175,18 +175,22 @@ khiops -s
 
 ## CI/CD (`pack-pip.yml`)
 
-The workflow builds all three packages sequentially in the same job per platform:
-1. Copies `pyproject-khiops.toml` → root, builds `khiops-core` wheels with cibuildwheel
-2. Runs standard tests with the installed `khiops-core` wheel
-3. Copies `pyproject-kni.toml` → root, builds `khiops-kni` wheels
-4. Copies `pyproject-knitransfer.toml` → root, builds `khiops-knitransfer` wheels
-5. Uploads all wheels as artifacts
+The `build-wheel` job builds all three packages sequentially in the same job per platform and uploads them as artifacts:
+1. Copies `pyproject-khiops.toml` → root and builds `khiops-core` wheels with cibuildwheel
+2. Copies `pyproject-kni.toml` → root and builds `khiops-kni` wheels
+3. Copies `pyproject-knitransfer.toml` → root and builds `khiops-knitransfer` wheels
+
+The downstream test jobs validate the artifacts:
+- `test-khiops-core-and-kni-wheels` installs the built wheels and runs standard tests with KNI enabled
+- `test-kni` installs `khiops-kni` and runs the mono-table and multi-table Python examples from `packaging/common/KNI/python/`, comparing their output with the checked-in references
+
+The KNI example tests use sources and test data from the Khiops repository; do not check out the external KNI-tutorial repository to run them.
 
 **Matrix**: Ubuntu x64 + ARM64, Windows (x64 only — impi-rt unavailable on ARM), macOS Intel + ARM.
 
 **Publishing**: On tag push + manual `workflow_dispatch`, publishes to TestPyPI or PyPI via trusted publishing.
 
-**Triggers**: PR changes to `**CMakeLists.txt` (excluding tests), `**.cmake`, `pack-pip.yml`, or `pyproject.toml`.
+**Triggers**: Pull requests affecting CMake build inputs, wheel configuration, or the KNI Python examples and their sources/data. Keep the `pack-pip.yml` path filters aligned with the files consumed by the wheel builds and example tests, including their dictionaries and datasets.
 
 ## Common Pitfalls
 
