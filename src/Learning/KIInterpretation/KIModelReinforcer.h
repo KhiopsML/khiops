@@ -52,6 +52,7 @@ public:
 	// ## Custom declarations
 
 	// Test de validite des specifications
+	// Pour un predicteur nul, aucune variable levier n'est requise
 	boolean Check() const override;
 
 	// Tableau des attributs du predicteur pour choisir les variables leviers (classe KIPredictorAttribute)
