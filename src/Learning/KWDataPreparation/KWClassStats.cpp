@@ -425,8 +425,8 @@ boolean KWClassStats::ComputeStats()
 	{
 		// Messages differents selon le type d'erreur
 		if (TaskProgression::IsInterruptionRequested())
-			AddSimpleMessage(sTmp + "Data preparation interrupted by user after " +
-					 SecondsToString(timerTotal.GetElapsedTime()));
+			AddWarning(sTmp + "Data preparation interrupted by user after " +
+				   SecondsToString(timerTotal.GetElapsedTime()));
 		else
 		{
 			// Message d'erreur synthetique, sauf dans le cas particulier de la regression s'il s'agit
@@ -435,7 +435,7 @@ boolean KWClassStats::ComputeStats()
 				GetLearningSpec()->IsTargetStatsComputed() and
 				cast(KWDescriptiveContinuousStats*, GetTargetDescriptiveStats())
 					->GetMissingValueNumber() > 0))
-				AddSimpleMessage("Data preparation interrupted because of errors");
+				AddError("Data preparation interrupted because of errors");
 		}
 	}
 
