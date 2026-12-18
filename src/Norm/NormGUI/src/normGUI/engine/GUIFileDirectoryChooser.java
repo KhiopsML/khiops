@@ -6,8 +6,10 @@ package normGUI.engine;
 
 import java.awt.Component;
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -183,13 +185,28 @@ public class GUIFileDirectoryChooser extends GUIObject
          */
         public static int showDialog(JFileChooser chooser, Component parent)
         {
-                // FILES_AND_DIRECTORIES n'est pas supporte par les dialogues systeme : on reste alors sur Swing
-                if (chooser.getFileSelectionMode() != JFileChooser.FILES_AND_DIRECTORIES) {
+                // Basculer sur le thread de l'interface avant d'ouvrir le dialogue
+                // Sinon le dialogue systeme échoue et on retombe sur le selecteur Swing
+                if (!SwingUtilities.isEventDispatchThread()) {
                         try {
-                                return showSystemDialog(chooser, parent);
-                        } catch (ReflectiveOperationException | LinkageError e) {
-                                // FlatLaf absent ou trop ancien : revenir a Swing
+                                int[] result = new int[1];
+                                SwingUtilities.invokeAndWait(() -> result[0] = showDialog(chooser, parent));
+                                return result[0];
+                        } catch (InterruptedException e) {
+                                // Exceptions catchees lors de l'appel de showDialog
+                                Thread.currentThread().interrupt();
+                                // Ces messages n'apparaissent pas dans l'interface utilisateur
+                                throw new IllegalStateException("Interrupted while waiting for file chooser", e);
+                        } catch (InvocationTargetException e) {
+                                throw new IllegalStateException("File chooser failed", e.getCause());
                         }
+                }
+
+                try {
+                        // JFileChooser de types SAVE_DIALOG ou OPEN_DIALOG
+                        return showSystemDialog(chooser, parent);
+                } catch (ReflectiveOperationException | LinkageError e) {
+                        // FlatLaf absent ou trop ancien : revenir a Swing
                 }
                 return chooser.getDialogType() == JFileChooser.SAVE_DIALOG ? chooser.showSaveDialog(parent)
                                                                            : chooser.showOpenDialog(parent);
